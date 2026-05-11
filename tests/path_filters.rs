@@ -134,11 +134,16 @@ fn worker_flags_are_accepted_and_keep_output_deterministic() {
         String::from_utf8_lossy(&parallel.stdout)
     );
 
-    let invalid = Command::new(bin())
+    let zero_process_workers = Command::new(bin())
         .args(["--file-process-job-workers", "0", dir.to_str().unwrap()])
         .output()
         .unwrap();
-    assert!(!invalid.status.success());
+    assert!(zero_process_workers.status.success());
+    assert!(
+        !String::from_utf8_lossy(&zero_process_workers.stdout).contains("Rust"),
+        "worker count zero should match original scc's empty result: {}",
+        String::from_utf8_lossy(&zero_process_workers.stdout)
+    );
 }
 
 #[test]

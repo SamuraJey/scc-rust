@@ -175,6 +175,11 @@ const VALUE_FLAGS: &[&str] = &[
     "--sql-project",
 ];
 
+const SHORT_VALUE_FLAGS: &[&str] = &["-f", "-i", "-M", "-n", "-o", "-s", "-x"];
+const SHORT_BOOL_FLAGS: &[&str] = &[
+    "-a", "-c", "-d", "-h", "-l", "-m", "-p", "-t", "-u", "-v", "-w", "-z",
+];
+
 const BOOL_FLAGS: &[&str] = &[
     "--binary",
     "--by-file",
@@ -214,16 +219,18 @@ const BOOL_FLAGS: &[&str] = &[
 pub fn run(mut argv: Vec<String>) -> i32 {
     argv = expand_at_file(argv);
     argv = normalize_equals_flags(argv);
+    argv = match expand_short_flags(argv) {
+        Ok(argv) => argv,
+        Err(err) => {
+            eprintln!("{err}");
+            return 1;
+        }
+    };
     let args = &argv[1..];
 
     if args.iter().any(|arg| arg == "--version") {
         println!("scc version {}", VERSION);
         return 0;
-    }
-
-    if args.iter().any(|arg| arg == "-V") {
-        eprintln!("Error: unknown shorthand flag: 'V' in -V");
-        return 1;
     }
 
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
@@ -280,6 +287,71 @@ fn normalize_equals_flags(argv: Vec<String>) -> Vec<String> {
         normalized.push(arg);
     }
     normalized
+}
+
+fn expand_short_flags(argv: Vec<String>) -> Result<Vec<String>, String> {
+    let mut expanded = Vec::with_capacity(argv.len());
+    let mut expect_value = false;
+    for (index, arg) in argv.into_iter().enumerate() {
+        if index == 0 {
+            expanded.push(arg);
+            continue;
+        }
+
+        if expect_value {
+            expanded.push(arg);
+            expect_value = false;
+            continue;
+        }
+
+        if arg.starts_with("--") {
+            expect_value = VALUE_FLAGS.contains(&arg.split('=').next().unwrap_or(&arg));
+            expanded.push(arg);
+            continue;
+        }
+
+        if !arg.starts_with('-') || arg == "-" {
+            expanded.push(arg);
+            continue;
+        }
+
+        if SHORT_VALUE_FLAGS.contains(&arg.as_str()) {
+            expanded.push(arg);
+            expect_value = true;
+            continue;
+        }
+        if SHORT_BOOL_FLAGS.contains(&arg.as_str()) {
+            expanded.push(arg);
+            continue;
+        }
+
+        expand_short_cluster(&arg, &mut expanded)?;
+    }
+    Ok(expanded)
+}
+
+fn expand_short_cluster(arg: &str, expanded: &mut Vec<String>) -> Result<(), String> {
+    for (index, ch) in arg.char_indices().skip(1) {
+        let short = format!("-{ch}");
+        if SHORT_BOOL_FLAGS.contains(&short.as_str()) {
+            expanded.push(short);
+            continue;
+        }
+        if SHORT_VALUE_FLAGS.contains(&short.as_str()) {
+            expanded.push(short);
+            let value_start = index + ch.len_utf8();
+            if value_start < arg.len() {
+                expanded.push(arg[value_start..].to_string());
+            }
+            return Ok(());
+        }
+        return Err(format!(
+            "Error: unknown shorthand flag: '{}' in -{}",
+            ch,
+            &arg[index..]
+        ));
+    }
+    Ok(())
 }
 
 fn expand_at_file(argv: Vec<String>) -> Vec<String> {

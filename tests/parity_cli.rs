@@ -74,6 +74,61 @@ fn supports_equals_form_for_value_flags() {
 }
 
 #[test]
+fn supports_original_style_short_flag_clusters_and_inline_values() {
+    let bin = env!("CARGO_BIN_EXE_scc");
+    let fixture = "fixtures/simple";
+
+    let inline_format = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["-fjson", fixture])
+        .output()
+        .unwrap();
+    assert!(
+        inline_format.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&inline_format.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&inline_format.stdout).starts_with("[{\"Name\":\"Rust\""),
+        "stdout={}",
+        String::from_utf8_lossy(&inline_format.stdout)
+    );
+
+    let clustered = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["-cw", fixture])
+        .output()
+        .unwrap();
+    assert!(clustered.status.success());
+    assert!(
+        String::from_utf8_lossy(&clustered.stdout).contains("Complexity/Lines"),
+        "stdout={}",
+        String::from_utf8_lossy(&clustered.stdout)
+    );
+
+    let inline_exclude = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["-xrs", fixture])
+        .output()
+        .unwrap();
+    assert!(inline_exclude.status.success());
+    assert!(
+        !String::from_utf8_lossy(&inline_exclude.stdout).contains("Rust"),
+        "stdout={}",
+        String::from_utf8_lossy(&inline_exclude.stdout)
+    );
+
+    let invalid_cluster = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["-abc", fixture])
+        .output()
+        .unwrap();
+    assert!(!invalid_cluster.status.success());
+    assert!(String::from_utf8_lossy(&invalid_cluster.stderr)
+        .contains("unknown shorthand flag: 'b' in -bc"));
+}
+
+#[test]
 fn supports_equals_form_for_boolean_flags() {
     let dir = std::env::temp_dir().join(format!("scc-rust-bool-equals-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -157,6 +212,94 @@ fn cli_value_edges_follow_original_flag_parsing() {
         "stdout={}",
         String::from_utf8_lossy(&negative_gc.stdout)
     );
+}
+
+#[test]
+fn lenient_parser_edges_match_original_execution() {
+    let bin = env!("CARGO_BIN_EXE_scc");
+    let fixture = "fixtures/simple";
+
+    let malformed_count_as = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--count-as", "bad,rs:Go", fixture])
+        .output()
+        .unwrap();
+    assert!(malformed_count_as.status.success());
+    let stdout = String::from_utf8_lossy(&malformed_count_as.stdout);
+    assert!(stdout.contains("Go"), "stdout={stdout}");
+    assert!(!stdout.contains("Rust"), "stdout={stdout}");
+
+    let malformed_remap = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--remap-all", "bad", fixture])
+        .output()
+        .unwrap();
+    assert!(malformed_remap.status.success());
+    assert!(
+        String::from_utf8_lossy(&malformed_remap.stdout).contains("Rust"),
+        "stdout={}",
+        String::from_utf8_lossy(&malformed_remap.stdout)
+    );
+
+    let negative_large_without_filter = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--large-line-count", "-1", fixture])
+        .output()
+        .unwrap();
+    assert!(negative_large_without_filter.status.success());
+    assert!(String::from_utf8_lossy(&negative_large_without_filter.stdout).contains("Rust"));
+
+    let negative_large_with_filter = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--no-large", "--large-line-count", "-1", fixture])
+        .output()
+        .unwrap();
+    assert!(negative_large_with_filter.status.success());
+    assert!(
+        !String::from_utf8_lossy(&negative_large_with_filter.stdout).contains("Rust"),
+        "stdout={}",
+        String::from_utf8_lossy(&negative_large_with_filter.stdout)
+    );
+
+    let negative_minified_threshold = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--min-gen", "--min-gen-line-length", "-1", fixture])
+        .output()
+        .unwrap();
+    assert!(negative_minified_threshold.status.success());
+    assert!(
+        String::from_utf8_lossy(&negative_minified_threshold.stdout).contains("Rust (min)"),
+        "stdout={}",
+        String::from_utf8_lossy(&negative_minified_threshold.stdout)
+    );
+
+    let zero_directory_workers = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--directory-walker-job-workers", "0", fixture])
+        .output()
+        .unwrap();
+    assert!(zero_directory_workers.status.success());
+    assert!(String::from_utf8_lossy(&zero_directory_workers.stdout).contains("Rust"));
+
+    let zero_process_workers = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--file-process-job-workers", "0", fixture])
+        .output()
+        .unwrap();
+    assert!(zero_process_workers.status.success());
+    assert!(
+        !String::from_utf8_lossy(&zero_process_workers.stdout).contains("Rust"),
+        "stdout={}",
+        String::from_utf8_lossy(&zero_process_workers.stdout)
+    );
+
+    let empty_format_multi = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--format-multi", "", fixture])
+        .output()
+        .unwrap();
+    assert!(empty_format_multi.status.success());
+    assert!(String::from_utf8_lossy(&empty_format_multi.stdout).contains("Rust"));
 }
 
 #[test]

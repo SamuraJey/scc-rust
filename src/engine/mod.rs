@@ -47,8 +47,8 @@ struct RunConfig {
     exclude_dir: HashSet<String>,
     not_match: Vec<String>,
     no_large: bool,
-    large_line_count: usize,
-    large_byte_count: usize,
+    large_line_count: i64,
+    large_byte_count: i64,
     include_symlinks: bool,
     binary: bool,
     count_ignore: bool,
@@ -64,7 +64,7 @@ struct RunConfig {
     ignore_generated: bool,
     ignore_minified: bool,
     generated_markers: Vec<String>,
-    min_gen_line_length: usize,
+    min_gen_line_length: i64,
     file_process_job_workers: usize,
     directory_walker_job_workers: usize,
     file_list_queue_size: usize,
@@ -194,8 +194,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
     stats.sort_by(|a, b| a.language.cmp(&b.language).then(a.path.cmp(&b.path)));
     if let Some(spec) = &config.format_multi {
-        write_format_multi(spec, &stats, &config)?;
-        return Ok(());
+        if !spec.is_empty() {
+            write_format_multi(spec, &stats, &config)?;
+            return Ok(());
+        }
     }
     let format_start = Instant::now();
     let rendered = format::render(
@@ -427,9 +429,7 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
                 continue;
             }
             "--min-gen-line-length" => {
-                cfg.min_gen_line_length = need_value(args, i, arg)?
-                    .parse()
-                    .map_err(|_| format!("invalid value for {arg}"))?;
+                cfg.min_gen_line_length = parse_i64(args, i, arg)?;
                 i += 2;
                 continue;
             }
@@ -482,36 +482,32 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             }
             "--no-large" => cfg.no_large = true,
             "--large-line-count" => {
-                cfg.large_line_count = need_value(args, i, arg)?
-                    .parse()
-                    .map_err(|_| format!("invalid value for {arg}"))?;
+                cfg.large_line_count = parse_i64(args, i, arg)?;
                 i += 2;
                 continue;
             }
             "--large-byte-count" => {
-                cfg.large_byte_count = need_value(args, i, arg)?
-                    .parse()
-                    .map_err(|_| format!("invalid value for {arg}"))?;
+                cfg.large_byte_count = parse_i64(args, i, arg)?;
                 i += 2;
                 continue;
             }
             "--file-process-job-workers" => {
-                cfg.file_process_job_workers = parse_positive_usize(args, i, arg)?;
+                cfg.file_process_job_workers = parse_usize(args, i, arg)?;
                 i += 2;
                 continue;
             }
             "--directory-walker-job-workers" => {
-                cfg.directory_walker_job_workers = parse_positive_usize(args, i, arg)?;
+                cfg.directory_walker_job_workers = parse_usize(args, i, arg)?;
                 i += 2;
                 continue;
             }
             "--file-list-queue-size" => {
-                cfg.file_list_queue_size = parse_positive_usize(args, i, arg)?;
+                cfg.file_list_queue_size = parse_usize(args, i, arg)?;
                 i += 2;
                 continue;
             }
             "--file-summary-job-queue-size" => {
-                cfg.file_summary_job_queue_size = parse_positive_usize(args, i, arg)?;
+                cfg.file_summary_job_queue_size = parse_usize(args, i, arg)?;
                 i += 2;
                 continue;
             }
@@ -537,14 +533,10 @@ fn need_value(args: &[String], index: usize, flag: &str) -> Result<String, Strin
         .ok_or_else(|| format!("Error: flag needs an argument: {flag}"))
 }
 
-fn parse_positive_usize(args: &[String], index: usize, flag: &str) -> Result<usize, String> {
-    let parsed = need_value(args, index, flag)?
+fn parse_usize(args: &[String], index: usize, flag: &str) -> Result<usize, String> {
+    need_value(args, index, flag)?
         .parse::<usize>()
-        .map_err(|_| format!("invalid value for {flag}"))?;
-    if parsed == 0 {
-        return Err(format!("invalid value for {flag}: must be greater than 0"));
-    }
-    Ok(parsed)
+        .map_err(|_| format!("invalid value for {flag}"))
 }
 
 fn parse_i64(args: &[String], index: usize, flag: &str) -> Result<i64, String> {
@@ -579,25 +571,28 @@ fn extend_name_set(set: &mut HashSet<String>, value: &str) {
 
 fn parse_count_as(map: &mut HashMap<String, String>, value: &str) -> Result<(), String> {
     for item in value.split(',').filter(|item| !item.trim().is_empty()) {
-        let (ext, lang) = item
-            .split_once(':')
-            .ok_or_else(|| format!("invalid count-as mapping: {item}"))?;
-        map.insert(
-            ext.trim().trim_start_matches('.').to_ascii_lowercase(),
-            lang.trim().trim_matches('"').to_string(),
-        );
+        let Some((ext, lang)) = item.split_once(':') else {
+            continue;
+        };
+        let ext = ext.trim().trim_start_matches('.').to_ascii_lowercase();
+        let lang = lang.trim().trim_matches('"').to_string();
+        if ext.is_empty() || lang.is_empty() {
+            continue;
+        }
+        map.insert(ext, lang);
     }
     Ok(())
 }
 
 fn parse_remap_rules(rules: &mut Vec<(String, String)>, value: &str) -> Result<(), String> {
     for item in split_remap_items(value) {
-        let (needle, language) =
-            split_mapping_once(item).ok_or_else(|| format!("invalid remap mapping: {item}"))?;
+        let Some((needle, language)) = split_mapping_once(item) else {
+            continue;
+        };
         let needle = trim_mapping_part(needle);
         let language = trim_mapping_part(language);
         if needle.is_empty() || language.is_empty() {
-            return Err(format!("invalid remap mapping: {item}"));
+            continue;
         }
         rules.push((needle.to_string(), language.to_string()));
     }
@@ -1094,7 +1089,7 @@ fn should_queue_file(
         return false;
     }
 
-    if config.no_large && metadata.len() as usize > config.large_byte_count {
+    if config.no_large && metadata.len() as i64 > config.large_byte_count {
         return false;
     }
 
@@ -1330,6 +1325,9 @@ fn pattern_matches(rule: &IgnoreRule, text: &str) -> bool {
 }
 
 fn process_candidates(paths: Vec<PathBuf>, config: &RunConfig) -> Result<Vec<FileStats>, String> {
+    if config.file_process_job_workers == 0 {
+        return Ok(Vec::new());
+    }
     let workers = config
         .file_process_job_workers
         .max(1)
@@ -1398,9 +1396,7 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
             read_start.elapsed().as_nanos()
         ));
     }
-    if config.no_large
-        && contents.lines().take(config.large_line_count + 1).count() > config.large_line_count
-    {
+    if config.no_large && exceeds_large_line_limit(&contents, config.large_line_count) {
         return Ok(None);
     }
 
@@ -1616,5 +1612,13 @@ fn is_minified(contents: &str, config: &RunConfig) -> bool {
         .lines()
         .filter(|line| !line.trim().is_empty())
         .count();
-    lines > 0 && contents.len() / lines >= config.min_gen_line_length
+    lines > 0 && (contents.len() / lines) as i64 >= config.min_gen_line_length
+}
+
+fn exceeds_large_line_limit(contents: &str, limit: i64) -> bool {
+    if limit < 0 {
+        return true;
+    }
+    let limit = limit as usize;
+    contents.lines().take(limit.saturating_add(1)).count() > limit
 }
