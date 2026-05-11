@@ -180,7 +180,9 @@ fn render_tabular(
     if !options.no_size {
         push_size(&mut s, total.bytes, &options);
     }
-    push_border(&mut s, width, &options);
+    if !options.no_cocomo || !options.no_size {
+        push_border(&mut s, width, &options);
+    }
     s
 }
 
