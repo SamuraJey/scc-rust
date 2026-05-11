@@ -1,18 +1,10 @@
 [package]
-name = "scc"
+name = "scc-rust"
 version = "3.7.0"
 edition = "2021"
 
+[[bin]]
+name = "scc"
+path = "src/main.rs"
+
 [dependencies]
-walkdir = "2.5"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-regex = "1.10"
-
-[dev-dependencies]
-tempfile = "3.10"
-
-[profile.release]
-lto = "thin"
-codegen-units = 1
-strip = true
