@@ -40,6 +40,8 @@ case "$case_name" in
     for f in tabular wide json json2 csv csv-stream cloc-yaml cloc-yml html html-table sql sql-insert openmetrics; do
       run_pair "format-$f" --ci -f "$f" examples/language
     done
+    run_pair "format-tabular-locomo" --ci --locomo examples/language
+    run_pair "format-json2-locomo" --ci --locomo -f json2 examples/language
     ;;
   *) echo "unknown parity case: $case_name" >&2; exit 2 ;;
 esac
