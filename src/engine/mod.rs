@@ -665,7 +665,7 @@ fn gitmodule_rule(base: &Path, module_path: &str) -> Option<IgnoreRule> {
     Some(IgnoreRule {
         base: base.to_path_buf(),
         has_slash: pattern.contains('/'),
-        has_wildcard: pattern.bytes().any(|byte| matches!(byte, b'*' | b'?')),
+        has_wildcard: has_ignore_wildcard(&pattern),
         pattern,
         negated: false,
         directory_only: true,
@@ -674,18 +674,19 @@ fn gitmodule_rule(base: &Path, module_path: &str) -> Option<IgnoreRule> {
 }
 
 fn parse_ignore_rule(base: &Path, line: &str) -> Option<IgnoreRule> {
-    let mut pattern = line.trim();
-    if pattern.is_empty() || pattern.starts_with('#') {
+    let line = trim_unescaped_trailing_spaces(line.trim_start());
+    if line.is_empty() || line.starts_with('#') {
         return None;
     }
+    let mut pattern = unescape_ignore_pattern(line);
     let negated = pattern.starts_with('!');
     if negated {
-        pattern = pattern[1..].trim();
+        pattern = pattern[1..].trim().to_string();
     }
     let anchored = pattern.starts_with('/');
-    pattern = pattern.trim_start_matches('/');
+    pattern = pattern.trim_start_matches('/').to_string();
     let directory_only = pattern.ends_with('/');
-    pattern = pattern.trim_end_matches('/');
+    pattern = pattern.trim_end_matches('/').to_string();
     if pattern.is_empty() {
         return None;
     }
@@ -693,12 +694,55 @@ fn parse_ignore_rule(base: &Path, line: &str) -> Option<IgnoreRule> {
     Some(IgnoreRule {
         base: base.to_path_buf(),
         has_slash: pattern.contains('/'),
-        has_wildcard: pattern.bytes().any(|byte| matches!(byte, b'*' | b'?')),
+        has_wildcard: has_ignore_wildcard(&pattern),
         pattern,
         negated,
         directory_only,
         anchored,
     })
+}
+
+fn unescape_ignore_pattern(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut escaped = false;
+    for ch in line.chars() {
+        if escaped {
+            out.push(ch);
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else {
+            out.push(ch);
+        }
+    }
+    if escaped {
+        out.push('\\');
+    }
+    out
+}
+
+fn trim_unescaped_trailing_spaces(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    let mut end = bytes.len();
+    while end > 0 && bytes[end - 1] == b' ' {
+        let mut backslashes = 0usize;
+        let mut cursor = end - 1;
+        while cursor > 0 && bytes[cursor - 1] == b'\\' {
+            backslashes += 1;
+            cursor -= 1;
+        }
+        if backslashes % 2 == 1 {
+            break;
+        }
+        end -= 1;
+    }
+    &line[..end]
+}
+
+fn has_ignore_wildcard(pattern: &str) -> bool {
+    pattern
+        .bytes()
+        .any(|byte| matches!(byte, b'*' | b'?' | b'['))
 }
 
 fn collect_all_paths(config: &RunConfig) -> Result<Vec<PathBuf>, String> {
@@ -1055,7 +1099,7 @@ fn path_to_slash(path: &Path) -> String {
 }
 
 fn wildcard_match(pattern: &str, text: &str) -> bool {
-    if !pattern.as_bytes().contains(&b'?') {
+    if !pattern.as_bytes().contains(&b'?') && !pattern.as_bytes().contains(&b'[') {
         let mut stars = pattern.match_indices('*');
         if let Some((star, _)) = stars.next() {
             if stars.next().is_none() {
@@ -1070,25 +1114,93 @@ fn wildcard_match(pattern: &str, text: &str) -> bool {
 
     let pattern = pattern.as_bytes();
     let text = text.as_bytes();
-    let mut previous = vec![false; text.len() + 1];
-    previous[0] = true;
+    let mut memo = vec![vec![None; text.len() + 1]; pattern.len() + 1];
+    wildcard_match_from(pattern, text, 0, 0, &mut memo)
+}
 
-    for &p in pattern {
-        let mut current = vec![false; text.len() + 1];
-        if p == b'*' {
-            current[0] = previous[0];
+fn wildcard_match_from(
+    pattern: &[u8],
+    text: &[u8],
+    p_index: usize,
+    t_index: usize,
+    memo: &mut [Vec<Option<bool>>],
+) -> bool {
+    if let Some(value) = memo[p_index][t_index] {
+        return value;
+    }
+    let matched = if p_index == pattern.len() {
+        t_index == text.len()
+    } else {
+        match pattern[p_index] {
+            b'*' => {
+                wildcard_match_from(pattern, text, p_index + 1, t_index, memo)
+                    || (t_index < text.len()
+                        && wildcard_match_from(pattern, text, p_index, t_index + 1, memo))
+            }
+            b'?' => {
+                t_index < text.len()
+                    && wildcard_match_from(pattern, text, p_index + 1, t_index + 1, memo)
+            }
+            b'[' => {
+                if let Some((next_index, class_matched)) =
+                    match_character_class(pattern, p_index, text.get(t_index).copied())
+                {
+                    class_matched
+                        && wildcard_match_from(pattern, text, next_index, t_index + 1, memo)
+                } else {
+                    t_index < text.len()
+                        && text[t_index] == b'['
+                        && wildcard_match_from(pattern, text, p_index + 1, t_index + 1, memo)
+                }
+            }
+            byte => {
+                t_index < text.len()
+                    && text[t_index] == byte
+                    && wildcard_match_from(pattern, text, p_index + 1, t_index + 1, memo)
+            }
         }
-        for i in 1..=text.len() {
-            current[i] = match p {
-                b'*' => previous[i] || current[i - 1],
-                b'?' => previous[i - 1],
-                _ => previous[i - 1] && p == text[i - 1],
-            };
-        }
-        previous = current;
+    };
+    memo[p_index][t_index] = Some(matched);
+    matched
+}
+
+fn match_character_class(
+    pattern: &[u8],
+    start: usize,
+    text_byte: Option<u8>,
+) -> Option<(usize, bool)> {
+    let mut end = start + 1;
+    while end < pattern.len() && pattern[end] != b']' {
+        end += 1;
+    }
+    if end == pattern.len() || end == start + 1 {
+        return None;
+    }
+    let text_byte = text_byte?;
+    let mut cursor = start + 1;
+    let negated = matches!(pattern.get(cursor), Some(b'!' | b'^'));
+    if negated {
+        cursor += 1;
     }
 
-    previous[text.len()]
+    let mut matched = false;
+    while cursor < end {
+        if cursor + 2 < end && pattern[cursor + 1] == b'-' {
+            let low = pattern[cursor];
+            let high = pattern[cursor + 2];
+            let (low, high) = if low <= high {
+                (low, high)
+            } else {
+                (high, low)
+            };
+            matched |= (low..=high).contains(&text_byte);
+            cursor += 3;
+        } else {
+            matched |= pattern[cursor] == text_byte;
+            cursor += 1;
+        }
+    }
+    Some((end + 1, if negated { !matched } else { matched }))
 }
 
 fn pattern_matches(rule: &IgnoreRule, text: &str) -> bool {
