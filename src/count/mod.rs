@@ -26,6 +26,7 @@ struct ScanState {
 struct LineScan {
     code: bool,
     comment: bool,
+    complexity: usize,
 }
 
 pub fn count_text(
@@ -78,7 +79,7 @@ pub fn count_text(
     for line in contents.lines() {
         stats.lines += 1;
         let scan = if let Some(language) = language {
-            scan_line(line, language, &mut state)
+            scan_line(line, language, &mut state, !no_complexity)
         } else {
             scan_generic_line(line)
         };
@@ -90,7 +91,7 @@ pub fn count_text(
             }
             if !no_complexity {
                 stats.complexity += language
-                    .map(|language| complexity(line, language))
+                    .map(|_| scan.complexity)
                     .unwrap_or_else(|| generic_complexity(line));
             }
         } else if scan.comment {
@@ -289,22 +290,30 @@ fn scan_generic_line(line: &str) -> LineScan {
         LineScan {
             code: true,
             comment: false,
+            complexity: 0,
         }
     }
 }
 
-fn scan_line(line: &str, language: &'static Language, state: &mut ScanState) -> LineScan {
+fn scan_line(
+    line: &str,
+    language: &'static Language,
+    state: &mut ScanState,
+    compute_complexity: bool,
+) -> LineScan {
     if line.trim().is_empty() {
         if state.block.is_some() || state.quote.is_some_and(|quote| quote.as_comment) {
             return LineScan {
                 code: false,
                 comment: true,
+                complexity: 0,
             };
         }
         if state.quote.is_some() {
             return LineScan {
                 code: true,
                 comment: false,
+                complexity: 0,
             };
         }
         return LineScan::default();
@@ -314,10 +323,16 @@ fn scan_line(line: &str, language: &'static Language, state: &mut ScanState) -> 
         return LineScan {
             code: true,
             comment: false,
+            complexity: if compute_complexity {
+                complexity(line, language)
+            } else {
+                0
+            },
         };
     }
 
     let mut scan = LineScan::default();
+    let mut code_segment_start = None::<usize>;
     let mut i = 0usize;
     while i < line.len() {
         if let Some(block) = state.block {
@@ -335,6 +350,9 @@ fn scan_line(line: &str, language: &'static Language, state: &mut ScanState) -> 
                     ..block
                 });
                 i += block.end.len();
+                if state.block.is_none() {
+                    code_segment_start = Some(i);
+                }
             } else {
                 i += next_char_len(line, i);
             }
@@ -354,6 +372,7 @@ fn scan_line(line: &str, language: &'static Language, state: &mut ScanState) -> 
             {
                 state.quote = None;
                 i += active.quote.end.len();
+                code_segment_start = Some(i);
             } else {
                 i += next_char_len(line, i);
             }
@@ -370,6 +389,14 @@ fn scan_line(line: &str, language: &'static Language, state: &mut ScanState) -> 
         }
 
         if let Some(&(start, end)) = starts_with_pair(rest, language.multi_line) {
+            add_complexity_segment(
+                line,
+                &mut scan,
+                language,
+                compute_complexity,
+                code_segment_start.take(),
+                i,
+            );
             scan.comment = true;
             i += start.len();
             state.block = Some(BlockState {
@@ -381,11 +408,27 @@ fn scan_line(line: &str, language: &'static Language, state: &mut ScanState) -> 
         }
 
         if starts_with_any(rest, language.line_comments).is_some() {
+            add_complexity_segment(
+                line,
+                &mut scan,
+                language,
+                compute_complexity,
+                code_segment_start.take(),
+                i,
+            );
             scan.comment = true;
             break;
         }
 
         if let Some(quote) = starts_with_quote(rest, language.quotes) {
+            add_complexity_segment(
+                line,
+                &mut scan,
+                language,
+                compute_complexity,
+                code_segment_start.take(),
+                i,
+            );
             let as_comment = quote.doc_string && !scan.code && line[..i].trim().is_empty();
             if as_comment {
                 scan.comment = true;
@@ -397,17 +440,46 @@ fn scan_line(line: &str, language: &'static Language, state: &mut ScanState) -> 
                 i = line.len();
             } else if let Some(end_offset) = find_quote_end(&line[i..], quote) {
                 i += end_offset + quote.end.len();
+                code_segment_start = Some(i);
             } else {
                 state.quote = Some(QuoteState { quote, as_comment });
             }
             continue;
         }
 
+        code_segment_start.get_or_insert(i);
         scan.code = true;
         i += ch.len_utf8();
     }
 
+    add_complexity_segment(
+        line,
+        &mut scan,
+        language,
+        compute_complexity,
+        code_segment_start,
+        line.len(),
+    );
     scan
+}
+
+fn add_complexity_segment(
+    line: &str,
+    scan: &mut LineScan,
+    language: &Language,
+    compute_complexity: bool,
+    start: Option<usize>,
+    end: usize,
+) {
+    if !compute_complexity {
+        return;
+    }
+    let Some(start) = start else {
+        return;
+    };
+    if start < end {
+        scan.complexity += complexity(&line[start..end], language);
+    }
 }
 
 fn contains_syntax_marker(line: &str, language: &Language) -> bool {
@@ -720,6 +792,24 @@ mod tests {
         assert_eq!(stats.lines, 4);
         assert_eq!(stats.code, 4);
         assert_eq!(stats.complexity, 2);
+    }
+
+    #[test]
+    fn generated_language_complexity_ignores_inline_comments() {
+        let lang = language::language_by_name("Assembly").unwrap();
+        let stats = count_text(
+            "x.s".to_string(),
+            "Assembly".to_string(),
+            Some(lang),
+            "move d0,d1 ; if comment for while\n; if pure comment\nlabel_if move\n if real\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 4);
+        assert_eq!(stats.code, 3);
+        assert_eq!(stats.comments, 1);
+        assert_eq!(stats.complexity, 1);
     }
 
     #[test]
