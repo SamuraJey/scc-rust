@@ -471,6 +471,14 @@ fn tabular_output_flags_affect_wide_percent_and_footers() {
     assert!(stdout.contains("Total"), "stdout={stdout}");
     assert!(!stdout.contains("Estimated Cost"), "stdout={stdout}");
     assert!(!stdout.contains("Processed "), "stdout={stdout}");
+    assert_eq!(
+        stdout
+            .lines()
+            .filter(|line| !line.is_empty() && line.bytes().all(|b| b == b'-'))
+            .count(),
+        4,
+        "suppressed footers should not leave an extra trailing separator: {stdout}"
+    );
 
     let no_border = Command::new(bin())
         .args(["--no-hborder", "--ci", dir.to_str().unwrap()])
