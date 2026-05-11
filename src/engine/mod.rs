@@ -25,6 +25,7 @@ struct RunConfig {
     no_complexity: bool,
     output: Option<String>,
     format_multi: Option<String>,
+    sql_project: Option<String>,
     languages: bool,
     include_ext: HashSet<String>,
     exclude_ext: HashSet<String>,
@@ -100,6 +101,7 @@ impl Default for RunConfig {
             no_complexity: false,
             output: None,
             format_multi: None,
+            sql_project: None,
             languages: false,
             include_ext: HashSet::new(),
             exclude_ext: HashSet::new(),
@@ -204,6 +206,11 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             }
             "--format-multi" => {
                 cfg.format_multi = Some(need_value(args, i, arg)?);
+                i += 2;
+                continue;
+            }
+            "--sql-project" => {
+                cfg.sql_project = Some(need_value(args, i, arg)?);
                 i += 2;
                 continue;
             }
@@ -346,7 +353,6 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             | "--eaf"
             | "--cocomo-project-type"
             | "--size-unit"
-            | "--sql-project"
             | "--currency-symbol" => {
                 let _ = need_value(args, i, arg)?;
                 i += 2;
@@ -1166,6 +1172,7 @@ fn render_options(config: &RunConfig) -> format::RenderOptions {
         no_size: config.no_size,
         no_hborder: config.no_hborder,
         ci: config.ci,
+        sql_project: config.sql_project.clone(),
     }
 }
 
