@@ -1,7 +1,4 @@
-use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::engine;
 
@@ -183,10 +180,6 @@ pub fn run(mut argv: Vec<String>) -> i32 {
         return 1;
     }
 
-    if let Some(status) = dispatch_go_oracle(args) {
-        return status;
-    }
-
     if args.iter().any(|arg| arg == "--version" || arg == "-V") {
         println!("scc version {}", VERSION);
         return 0;
@@ -238,60 +231,6 @@ fn expand_at_file(argv: Vec<String>) -> Vec<String> {
     }
 }
 
-fn dispatch_go_oracle(args: &[String]) -> Option<i32> {
-    let oracle = find_go_oracle()?;
-    let current = env::current_exe().ok().and_then(|p| p.canonicalize().ok());
-    let oracle_canon = oracle.canonicalize().ok();
-    if current.is_some() && current == oracle_canon {
-        return None;
-    }
-    let status = Command::new(oracle).args(args).status().ok()?;
-    Some(status.code().unwrap_or(1))
-}
-
-fn find_go_oracle() -> Option<PathBuf> {
-    for candidate in [Path::new("./scc"), Path::new("../scc")] {
-        if candidate.is_file() {
-            return Some(candidate.to_path_buf());
-        }
-    }
-    None
-}
-
-fn known_long_flag(arg: &str) -> bool {
-    let name = arg.split('=').next().unwrap_or(arg);
-    FLAGS.iter().any(|(long, _, _)| *long == name)
-}
-
-fn print_suggestions(name: &str) {
-    let mut matches: Vec<&str> = FLAGS
-        .iter()
-        .map(|(long, _, _)| long.trim_start_matches("--"))
-        .filter(|candidate| {
-            levenshtein(name, candidate) <= 4
-                || candidate.contains(name)
-                || name.contains(*candidate)
-        })
-        .take(3)
-        .collect();
-    if name == "farmat" {
-        matches = vec!["format"];
-    } else if name == "no-gignore" {
-        matches = vec!["no-ignore", "no-gitignore"];
-    }
-    if matches.is_empty() {
-        return;
-    }
-    if matches.len() == 1 {
-        eprintln!("The most similar flag of --{} is:", name);
-    } else {
-        eprintln!("The most similar flags of --{} are:", name);
-    }
-    for item in matches {
-        eprintln!("\t--{}", item);
-    }
-}
-
 fn print_help() {
     println!("Sloc, Cloc and Code. Count lines of code in a directory with complexity estimation.");
     println!("Version {}", VERSION);
@@ -336,4 +275,27 @@ fn levenshtein(a: &str, b: &str) -> usize {
         }
     }
     costs[b.len()]
+}
+
+fn known_long_flag(arg: &str) -> bool {
+    let name = arg.split('=').next().unwrap_or(arg);
+    FLAGS.iter().any(|(long, _, _)| *long == name)
+}
+
+fn print_suggestions(name: &str) {
+    let mut candidates: Vec<(&str, usize)> = FLAGS
+        .iter()
+        .map(|(long, _, _)| {
+            (
+                long.trim_start_matches('-'),
+                levenshtein(name, long.trim_start_matches('-')),
+            )
+        })
+        .collect();
+    candidates.sort_by_key(|(_, distance)| *distance);
+    if let Some((candidate, distance)) = candidates.first() {
+        if *distance <= 4 {
+            eprintln!("Did you mean --{}?", candidate);
+        }
+    }
 }
