@@ -254,6 +254,14 @@ fn formatter_structures_follow_original_shapes() {
         "html={html_without_cost}"
     );
 
+    let locomo = run_format(fixture, "tabular", &["--locomo"]);
+    assert!(locomo.contains("LOCOMO LLM Cost Estimate (medium)"));
+    assert!(locomo.contains("Tokens Required (in/out)"));
+
+    let locomo_json2 = run_format(fixture, "json2", &["--locomo"]);
+    assert!(locomo_json2.contains("\"estimatedLLMCost\":"));
+    assert!(locomo_json2.contains("\"estimatedLLMPreset\":\"medium\""));
+
     let openmetrics = run_format(fixture, "openmetrics", &["--by-file"]);
     assert!(openmetrics.starts_with("# TYPE scc_files gauge"));
     assert!(openmetrics.contains("scc_code{language=\"Rust\",file=\"fixtures/simple/main.rs\"}"));

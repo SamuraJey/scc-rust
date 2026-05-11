@@ -39,6 +39,15 @@ struct RunConfig {
     output: Option<String>,
     format_multi: Option<String>,
     sql_project: Option<String>,
+    locomo: bool,
+    cost_comparison: bool,
+    locomo_preset: String,
+    locomo_review: f64,
+    locomo_config: String,
+    locomo_input_price: Option<f64>,
+    locomo_output_price: Option<f64>,
+    locomo_tps: Option<f64>,
+    locomo_cycles: Option<f64>,
     languages: bool,
     include_ext: HashSet<String>,
     exclude_ext: HashSet<String>,
@@ -126,6 +135,15 @@ impl Default for RunConfig {
             output: None,
             format_multi: None,
             sql_project: None,
+            locomo: false,
+            cost_comparison: false,
+            locomo_preset: "medium".to_string(),
+            locomo_review: 0.01,
+            locomo_config: String::new(),
+            locomo_input_price: None,
+            locomo_output_price: None,
+            locomo_tps: None,
+            locomo_cycles: None,
             languages: false,
             include_ext: HashSet::new(),
             exclude_ext: HashSet::new(),
@@ -243,6 +261,7 @@ fn emit_startup_diagnostics(config: &RunConfig) {
         debug_log(format!("Wide: {}", config.format == "wide"));
         debug_log(format!("Average Wage: {}", config.avg_wage));
         debug_log(format!("Cocomo: {}", !config.no_cocomo));
+        debug_log(format!("Locomo: {}", config.locomo));
         debug_log(format!(
             "Minified/Generated Detection: {}/{}",
             config.detect_minified, config.detect_generated
@@ -421,6 +440,43 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
                 i += 2;
                 continue;
             }
+            "--locomo" => cfg.locomo = true,
+            "--cost-comparison" => cfg.cost_comparison = true,
+            "--locomo-preset" => {
+                cfg.locomo_preset = need_value(args, i, arg)?;
+                i += 2;
+                continue;
+            }
+            "--locomo-review" => {
+                cfg.locomo_review = parse_f64(args, i, arg)?;
+                i += 2;
+                continue;
+            }
+            "--locomo-config" => {
+                cfg.locomo_config = need_value(args, i, arg)?;
+                i += 2;
+                continue;
+            }
+            "--locomo-input-price" => {
+                cfg.locomo_input_price = Some(parse_f64(args, i, arg)?);
+                i += 2;
+                continue;
+            }
+            "--locomo-output-price" => {
+                cfg.locomo_output_price = Some(parse_f64(args, i, arg)?);
+                i += 2;
+                continue;
+            }
+            "--locomo-tps" => {
+                cfg.locomo_tps = Some(parse_f64(args, i, arg)?);
+                i += 2;
+                continue;
+            }
+            "--locomo-cycles" => {
+                cfg.locomo_cycles = Some(parse_f64(args, i, arg)?);
+                i += 2;
+                continue;
+            }
             "--no-size" => cfg.no_size = true,
             "--size-unit" => {
                 cfg.size_unit = need_value(args, i, arg)?;
@@ -564,6 +620,13 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
     }
     if cfg.paths.is_empty() {
         cfg.paths.push(".".to_string());
+    }
+    if cfg.cost_comparison {
+        cfg.no_cocomo = false;
+        cfg.locomo = true;
+    }
+    if cfg.locomo {
+        cfg.no_complexity = false;
     }
     Ok(cfg)
 }
@@ -1665,6 +1728,14 @@ fn render_options(config: &RunConfig, elapsed_seconds: f64) -> format::RenderOpt
         sql_project,
         elapsed_seconds,
         timestamp: sql_timestamp_utc(),
+        locomo: config.locomo,
+        locomo_preset: config.locomo_preset.clone(),
+        locomo_review: config.locomo_review,
+        locomo_config: config.locomo_config.clone(),
+        locomo_input_price: config.locomo_input_price,
+        locomo_output_price: config.locomo_output_price,
+        locomo_tps: config.locomo_tps,
+        locomo_cycles: config.locomo_cycles,
     }
 }
 
