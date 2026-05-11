@@ -6,28 +6,69 @@ use crate::format;
 use crate::language;
 use crate::model::FileStats;
 
-pub fn run(args: &[String]) -> Result<(), String> {
-    let paths = parse_paths(args)?;
-    let mut stats = Vec::new();
-    for path in paths {
-        collect(Path::new(&path), &mut stats)?;
-    }
-    stats.sort_by(|a, b| a.language.cmp(&b.language).then(a.path.cmp(&b.path)));
-    format::print_tabular(&stats);
-    Ok(())
+#[derive(Debug, Clone)]
+struct RunConfig {
+    paths: Vec<String>,
+    format: String,
+    by_file: bool,
+    no_complexity: bool,
+    output: Option<String>,
+    format_multi: Option<String>,
 }
 
-fn parse_paths(args: &[String]) -> Result<Vec<String>, String> {
-    let mut paths = Vec::new();
+impl Default for RunConfig {
+    fn default() -> Self {
+        Self {
+            paths: vec![".".to_string()],
+            format: "tabular".to_string(),
+            by_file: false,
+            no_complexity: false,
+            output: None,
+            format_multi: None,
+        }
+    }
+}
+
+pub fn run(args: &[String]) -> Result<(), String> {
+    let config = parse_config(args)?;
+    let mut stats = Vec::new();
+    for path in &config.paths {
+        collect(Path::new(path), &config, &mut stats)?;
+    }
+    stats.sort_by(|a, b| a.language.cmp(&b.language).then(a.path.cmp(&b.path)));
+    if let Some(spec) = &config.format_multi {
+        write_format_multi(spec, &stats, &config)?;
+        return Ok(());
+    }
+    let rendered = format::render(&stats, &config.format, config.by_file)?;
+    write_output(&rendered, config.output.as_deref())
+}
+
+fn parse_config(args: &[String]) -> Result<RunConfig, String> {
+    let mut cfg = RunConfig::default();
+    cfg.paths.clear();
     let mut i = 0usize;
     while i < args.len() {
         let arg = &args[i];
         match arg.as_str() {
-            "-f"
-            | "--format"
-            | "-o"
-            | "--output"
-            | "-s"
+            "-f" | "--format" => {
+                cfg.format = need_value(args, i, arg)?;
+                i += 2;
+                continue;
+            }
+            "-o" | "--output" => {
+                cfg.output = Some(need_value(args, i, arg)?);
+                i += 2;
+                continue;
+            }
+            "--format-multi" => {
+                cfg.format_multi = Some(need_value(args, i, arg)?);
+                i += 2;
+                continue;
+            }
+            "--by-file" => cfg.by_file = true,
+            "-c" | "--no-complexity" => cfg.no_complexity = true,
+            "-s"
             | "--sort"
             | "-i"
             | "--include-ext"
@@ -53,7 +94,6 @@ fn parse_paths(args: &[String]) -> Result<Vec<String>, String> {
             | "--large-line-count"
             | "--large-byte-count"
             | "--count-as"
-            | "--format-multi"
             | "--sql-project"
             | "--remap-unknown"
             | "--remap-all"
@@ -65,24 +105,32 @@ fn parse_paths(args: &[String]) -> Result<Vec<String>, String> {
             | "--locomo-output-price"
             | "--locomo-tps"
             | "--locomo-cycles" => {
+                let _ = need_value(args, i, arg)?;
                 i += 2;
                 continue;
             }
-            _ if arg.starts_with('-') => {
-                i += 1;
-                continue;
-            }
-            _ => paths.push(arg.clone()),
+            _ if arg.starts_with('-') => {}
+            _ => cfg.paths.push(arg.clone()),
         }
         i += 1;
     }
-    if paths.is_empty() {
-        paths.push(".".to_string());
+    if cfg.paths.is_empty() {
+        cfg.paths.push(".".to_string());
     }
-    Ok(paths)
+    if !format::FORMATS.contains(&cfg.format.as_str()) {
+        return Err(format!("invalid format: {}", cfg.format));
+    }
+    Ok(cfg)
 }
 
-fn collect(path: &Path, out: &mut Vec<FileStats>) -> Result<(), String> {
+fn need_value(args: &[String], index: usize, flag: &str) -> Result<String, String> {
+    args.get(index + 1)
+        .filter(|v| !v.starts_with('-'))
+        .cloned()
+        .ok_or_else(|| format!("flag needs an argument: {flag}"))
+}
+
+fn collect(path: &Path, config: &RunConfig, out: &mut Vec<FileStats>) -> Result<(), String> {
     let metadata = fs::metadata(path)
         .map_err(|_| format!("No such file or directory '{}'.", path.display()))?;
     if metadata.is_dir() {
@@ -94,7 +142,7 @@ fn collect(path: &Path, out: &mut Vec<FileStats>) -> Result<(), String> {
             .collect();
         entries.sort();
         for entry in entries {
-            collect(&entry, out)?;
+            collect(&entry, config, out)?;
         }
         return Ok(());
     }
@@ -106,6 +154,7 @@ fn collect(path: &Path, out: &mut Vec<FileStats>) -> Result<(), String> {
                 path.display().to_string(),
                 lang,
                 &contents,
+                config.no_complexity,
             ));
         }
     }
@@ -117,4 +166,31 @@ fn is_default_excluded(path: &Path) -> bool {
         path.file_name().and_then(|x| x.to_str()),
         Some(".git" | ".hg" | ".svn" | "target")
     )
+}
+
+fn write_output(rendered: &str, output: Option<&str>) -> Result<(), String> {
+    if let Some(path) = output {
+        fs::write(path, rendered).map_err(|err| err.to_string())
+    } else {
+        print!("{rendered}");
+        Ok(())
+    }
+}
+
+fn write_format_multi(spec: &str, stats: &[FileStats], config: &RunConfig) -> Result<(), String> {
+    for item in spec.split(',').filter(|part| !part.is_empty()) {
+        let (fmt, target) = item
+            .split_once(':')
+            .ok_or_else(|| format!("invalid format-multi item: {item}"))?;
+        if !format::FORMATS.contains(&fmt) {
+            return Err(format!("invalid format: {fmt}"));
+        }
+        let rendered = format::render(stats, fmt, config.by_file)?;
+        if target == "stdout" {
+            print!("{rendered}");
+        } else {
+            fs::write(target, rendered).map_err(|err| err.to_string())?;
+        }
+    }
+    Ok(())
 }
