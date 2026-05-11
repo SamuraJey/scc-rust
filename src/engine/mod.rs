@@ -29,6 +29,8 @@ struct RunConfig {
     include_ext: HashSet<String>,
     exclude_ext: HashSet<String>,
     count_as: HashMap<String, String>,
+    remap_unknown: Vec<(String, String)>,
+    remap_all: Vec<(String, String)>,
     exclude_file: HashSet<String>,
     exclude_dir: HashSet<String>,
     not_match: Vec<String>,
@@ -102,6 +104,8 @@ impl Default for RunConfig {
             include_ext: HashSet::new(),
             exclude_ext: HashSet::new(),
             count_as: HashMap::new(),
+            remap_unknown: Vec::new(),
+            remap_all: Vec::new(),
             exclude_file: [
                 "package-lock.json",
                 "Cargo.lock",
@@ -276,6 +280,16 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
                 i += 2;
                 continue;
             }
+            "--remap-unknown" => {
+                parse_remap_rules(&mut cfg.remap_unknown, &need_value(args, i, arg)?)?;
+                i += 2;
+                continue;
+            }
+            "--remap-all" => {
+                parse_remap_rules(&mut cfg.remap_all, &need_value(args, i, arg)?)?;
+                i += 2;
+                continue;
+            }
             "-n" | "--exclude-file" => {
                 extend_name_set(&mut cfg.exclude_file, &need_value(args, i, arg)?);
                 i += 2;
@@ -333,8 +347,6 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             | "--cocomo-project-type"
             | "--size-unit"
             | "--sql-project"
-            | "--remap-unknown"
-            | "--remap-all"
             | "--currency-symbol" => {
                 let _ = need_value(args, i, arg)?;
                 i += 2;
@@ -400,6 +412,82 @@ fn parse_count_as(map: &mut HashMap<String, String>, value: &str) -> Result<(), 
         );
     }
     Ok(())
+}
+
+fn parse_remap_rules(rules: &mut Vec<(String, String)>, value: &str) -> Result<(), String> {
+    for item in split_remap_items(value) {
+        let (needle, language) =
+            split_mapping_once(item).ok_or_else(|| format!("invalid remap mapping: {item}"))?;
+        let needle = trim_mapping_part(needle);
+        let language = trim_mapping_part(language);
+        if needle.is_empty() || language.is_empty() {
+            return Err(format!("invalid remap mapping: {item}"));
+        }
+        rules.push((needle.to_string(), language.to_string()));
+    }
+    Ok(())
+}
+
+fn split_mapping_once(value: &str) -> Option<(&str, &str)> {
+    let mut quote = None::<char>;
+    let mut escaped = false;
+    for (index, ch) in value.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' {
+            escaped = true;
+            continue;
+        }
+        match quote {
+            Some(current) if ch == current => quote = None,
+            Some(_) => {}
+            None if ch == '"' || ch == '\'' => quote = Some(ch),
+            None if ch == ':' => return Some((&value[..index], &value[index + ch.len_utf8()..])),
+            None => {}
+        }
+    }
+    None
+}
+
+fn split_remap_items(value: &str) -> Vec<&str> {
+    let mut items = Vec::new();
+    let mut start = 0usize;
+    let mut quote = None::<char>;
+    let mut escaped = false;
+    for (index, ch) in value.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' {
+            escaped = true;
+            continue;
+        }
+        match quote {
+            Some(current) if ch == current => quote = None,
+            Some(_) => {}
+            None if ch == '"' || ch == '\'' => quote = Some(ch),
+            None if ch == ',' => {
+                let item = value[start..index].trim();
+                if !item.is_empty() {
+                    items.push(item);
+                }
+                start = index + ch.len_utf8();
+            }
+            None => {}
+        }
+    }
+    let item = value[start..].trim();
+    if !item.is_empty() {
+        items.push(item);
+    }
+    items
+}
+
+fn trim_mapping_part(value: &str) -> &str {
+    value.trim().trim_matches('"').trim_matches('\'').trim()
 }
 
 impl IgnoreRules {
@@ -992,7 +1080,13 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
         })
         .or_else(|| {
             language::detect(path, &contents).map(|lang| (lang.name.to_string(), Some(lang)))
-        });
+        })
+        .map(|(language_name, rules)| {
+            let language_name =
+                remap_language_name(&contents, &config.remap_all).unwrap_or(language_name);
+            (language_name, rules)
+        })
+        .or_else(|| remap_language(&contents, &config.remap_unknown));
 
     Ok(detected.map(|(lang, rules)| {
         let mut stat = count::count_text(
@@ -1008,6 +1102,26 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
         stat.minified = minified;
         stat
     }))
+}
+
+fn remap_language(
+    contents: &str,
+    mappings: &[(String, String)],
+) -> Option<(String, Option<&'static language::Language>)> {
+    mappings.iter().find_map(|(needle, language_name)| {
+        contents.contains(needle).then(|| {
+            (
+                language_name.clone(),
+                language::language_by_name(language_name),
+            )
+        })
+    })
+}
+
+fn remap_language_name(contents: &str, mappings: &[(String, String)]) -> Option<String> {
+    mappings.iter().find_map(|(needle, language_name)| {
+        contents.contains(needle).then(|| language_name.clone())
+    })
 }
 
 fn is_excluded_dir(path: &Path, config: &RunConfig) -> bool {
