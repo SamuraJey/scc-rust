@@ -166,6 +166,7 @@ fn count_c_like(
             if starts_with_bytes(bytes, i, b"*/") {
                 in_block = false;
                 i += 2;
+                code_segment_start = i;
             } else {
                 i += 1;
             }
@@ -190,7 +191,7 @@ fn count_c_like(
             continue;
         }
 
-        if bytes[i].is_ascii_whitespace() {
+        if is_c_horizontal_space(bytes[i]) {
             i += 1;
             continue;
         }
@@ -522,12 +523,7 @@ fn c_family_complexity(bytes: &[u8], include_case: bool) -> usize {
                 6
             }
             b'c' if prefix_boundary && include_case && starts_with_bytes(bytes, i, b"case ") => 5,
-            b'e' if prefix_boundary
-                && (starts_with_bytes(bytes, i, b"else ")
-                    || starts_with_bytes(bytes, i, b"else{")) =>
-            {
-                5
-            }
+            b'e' if prefix_boundary && starts_with_bytes(bytes, i, b"else ") => 5,
             b'f' if prefix_boundary
                 && (starts_with_bytes(bytes, i, b"for ")
                     || starts_with_bytes(bytes, i, b"for(")) =>
@@ -559,6 +555,10 @@ fn starts_with_bytes(haystack: &[u8], offset: usize, needle: &[u8]) -> bool {
     haystack
         .get(offset..offset.saturating_add(needle.len()))
         .is_some_and(|candidate| candidate == needle)
+}
+
+fn is_c_horizontal_space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\r')
 }
 
 fn is_escaped_c_quote_start(bytes: &[u8], offset: usize) -> bool {
@@ -688,5 +688,40 @@ mod tests {
         assert_eq!(stats.lines, 3);
         assert_eq!(stats.code, 3);
         assert_eq!(stats.complexity, 3);
+    }
+
+    #[test]
+    fn c_else_without_space_before_brace_is_not_complexity() {
+        let lang = language::language_by_name("C").unwrap();
+        let stats = count_text(
+            "x.c".to_string(),
+            "C".to_string(),
+            Some(lang),
+            "else{\n} else {\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 2);
+        assert_eq!(stats.code, 2);
+        assert_eq!(stats.complexity, 1);
+    }
+
+    #[test]
+    fn c_form_feed_line_counts_as_code_like_original() {
+        let lang = language::language_by_name("C").unwrap();
+        let stats = count_text(
+            "x.c".to_string(),
+            "C".to_string(),
+            Some(lang),
+            "int x;\n\u{0c}\n\t\n",
+            true,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 3);
+        assert_eq!(stats.code, 2);
+        assert_eq!(stats.comments, 0);
+        assert_eq!(stats.blanks, 1);
     }
 }
