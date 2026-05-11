@@ -1154,9 +1154,10 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
         Err(_) if config.binary => Vec::new(),
         Err(_) => return Ok(None),
     };
+    let byte_len = bytes.len();
     let contents = match String::from_utf8(bytes) {
         Ok(contents) => contents,
-        Err(_) if config.binary => String::new(),
+        Err(err) if config.binary => String::from_utf8_lossy(&err.into_bytes()).into_owned(),
         Err(_) => return Ok(None),
     };
     if config.no_large
@@ -1211,6 +1212,7 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
             config.uloc,
             config.character,
         );
+        stat.bytes = byte_len;
         stat.generated = generated;
         stat.minified = minified;
         stat
