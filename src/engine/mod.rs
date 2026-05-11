@@ -335,14 +335,7 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             | "--sql-project"
             | "--remap-unknown"
             | "--remap-all"
-            | "--currency-symbol"
-            | "--locomo-preset"
-            | "--locomo-review"
-            | "--locomo-config"
-            | "--locomo-input-price"
-            | "--locomo-output-price"
-            | "--locomo-tps"
-            | "--locomo-cycles" => {
+            | "--currency-symbol" => {
                 let _ = need_value(args, i, arg)?;
                 i += 2;
                 continue;
