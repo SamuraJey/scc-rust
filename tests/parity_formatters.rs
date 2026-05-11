@@ -96,6 +96,75 @@ fn output_and_format_multi_write_files() {
 }
 
 #[test]
+fn format_name_and_multi_rules_are_original_compatible() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-format-multi-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let json_out = dir.join("upper.json");
+    let unknown_out = dir.join("unknown.out");
+    let csv_stream_target = dir.join("csv-stream.out");
+
+    let upper = Command::new(bin())
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--format", "JSON", "fixtures/simple"])
+        .output()
+        .unwrap();
+    assert!(
+        upper.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&upper.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&upper.stdout).starts_with("[{\"Name\":\"Rust\""),
+        "uppercase --format should be accepted like original scc"
+    );
+
+    let out = Command::new(bin())
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args([
+            "--format-multi",
+            &format!(
+                "malformed,NOPE:stdout,NOPE:{},JSON:{},json:too:many:colons,csv-stream:{}",
+                unknown_out.display(),
+                json_out.display(),
+                csv_stream_target.display()
+            ),
+            "fixtures/simple",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.starts_with(
+            "Language,Provider,Filename,Lines,Code,Comments,Blanks,Complexity,Bytes,Uloc\n"
+        ),
+        "csv-stream in format-multi should keep original stdout side effect: {stdout}"
+    );
+    assert!(
+        stdout.ends_with("\n\n"),
+        "unknown stdout format should append the original blank line: {stdout:?}"
+    );
+    assert_eq!(
+        fs::read_to_string(&unknown_out).unwrap(),
+        "",
+        "unknown file format should create an empty file like original scc"
+    );
+    assert!(fs::read_to_string(&json_out)
+        .unwrap()
+        .starts_with("[{\"Name\":\"Rust\""));
+    assert!(
+        !csv_stream_target.exists(),
+        "csv-stream format-multi target is ignored by original scc"
+    );
+}
+
+#[test]
 fn formatter_structures_follow_original_shapes() {
     let fixture = "fixtures/simple";
 
