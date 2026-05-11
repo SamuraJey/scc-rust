@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use crate::model::FileStats;
 
@@ -539,7 +540,12 @@ fn render_csv_stream(files: &[FileStats], sort_by: &str) -> String {
 }
 
 fn render_json(files: &[FileStats], by_file: bool, sort_by: &str) -> String {
-    format!("[{}]", json_language_summary(files, by_file, sort_by))
+    let summary = json_language_summary(files, by_file, sort_by);
+    let mut out = String::with_capacity(summary.len() + 2);
+    out.push('[');
+    out.push_str(&summary);
+    out.push(']');
+    out
 }
 
 fn render_json2(
@@ -560,21 +566,32 @@ fn render_json2(
 }
 
 fn json_language_summary(files: &[FileStats], by_file: bool, sort_by: &str) -> String {
-    let sorted_files = by_file.then(|| sorted_files(files, sort_by));
-    totals(files, sort_by)
-        .iter()
-        .map(|total| {
-            let language_files = sorted_files.as_ref().map(|files| {
-                files
-                    .iter()
-                    .copied()
-                    .filter(|file| display_language(file) == total.language)
-                    .collect::<Vec<_>>()
-            });
-            json_total(total, language_files.as_deref())
-        })
-        .collect::<Vec<_>>()
-        .join(",")
+    let totals = totals(files, sort_by);
+    let files_by_language = by_file.then(|| {
+        let mut grouped = BTreeMap::<String, Vec<&FileStats>>::new();
+        for file in sorted_files(files, sort_by) {
+            grouped
+                .entry(display_language(file))
+                .or_default()
+                .push(file);
+        }
+        grouped
+    });
+    let mut out = String::with_capacity(files.len().saturating_mul(384) + totals.len() * 256);
+    for (index, total) in totals.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        push_json_total(
+            &mut out,
+            total,
+            files_by_language
+                .as_ref()
+                .and_then(|files| files.get(&total.language))
+                .map(Vec::as_slice),
+        );
+    }
+    out
 }
 
 fn render_yaml(files: &[FileStats], sort_by: &str) -> String {
@@ -856,16 +873,22 @@ fn sorted_files<'a>(files: &'a [FileStats], sort_by: &str) -> Vec<&'a FileStats>
     sorted
 }
 
-fn json_file(f: &FileStats) -> String {
+fn push_json_file(s: &mut String, f: &FileStats) {
     let language = display_language(f);
     let extension = file_extension(&f.path);
-    format!(
-        "{{\"Language\":\"{}\",\"PossibleLanguages\":[\"{}\"],\"Filename\":\"{}\",\"Extension\":\"{}\",\"Location\":\"{}\",\"Symlocation\":\"\",\"Bytes\":{},\"Lines\":{},\"Code\":{},\"Comment\":{},\"Blank\":{},\"Complexity\":{},\"WeightedComplexity\":0,\"Hash\":null,\"Binary\":false,\"Minified\":{},\"Generated\":{},\"EndPoint\":0,\"Uloc\":{}}}",
-        esc(&language),
-        esc(&language),
-        esc(file_name(&f.path)),
-        esc(&extension),
-        esc(&f.path),
+    s.push_str("{\"Language\":\"");
+    push_json_escaped(s, &language);
+    s.push_str("\",\"PossibleLanguages\":[\"");
+    push_json_escaped(s, &language);
+    s.push_str("\"],\"Filename\":\"");
+    push_json_escaped(s, file_name(&f.path));
+    s.push_str("\",\"Extension\":\"");
+    push_json_escaped(s, &extension);
+    s.push_str("\",\"Location\":\"");
+    push_json_escaped(s, &f.path);
+    let _ = write!(
+        s,
+        "\",\"Symlocation\":\"\",\"Bytes\":{},\"Lines\":{},\"Code\":{},\"Comment\":{},\"Blank\":{},\"Complexity\":{},\"WeightedComplexity\":0,\"Hash\":null,\"Binary\":false,\"Minified\":{},\"Generated\":{},\"EndPoint\":0,\"Uloc\":{}}}",
         f.bytes,
         f.lines,
         f.code,
@@ -875,32 +898,36 @@ fn json_file(f: &FileStats) -> String {
         f.minified,
         f.generated,
         f.uloc
-    )
+    );
 }
 
-fn json_total(t: &Total, files: Option<&[&FileStats]>) -> String {
-    let files = files
-        .map(|files| {
-            files
-                .iter()
-                .map(|file| json_file(file))
-                .collect::<Vec<_>>()
-                .join(",")
-        })
-        .unwrap_or_default();
-    format!(
-        "{{\"Name\":\"{}\",\"Bytes\":{},\"CodeBytes\":0,\"Lines\":{},\"Code\":{},\"Comment\":{},\"Blank\":{},\"Complexity\":{},\"Count\":{},\"WeightedComplexity\":0,\"Files\":[{}],\"LineLength\":null,\"ULOC\":{}}}",
-        esc(&t.language),
-        t.bytes,
-        t.lines,
-        t.code,
-        t.comments,
-        t.blanks,
-        t.complexity,
-        t.files,
-        files,
-        t.uloc
-    )
+fn push_json_total(s: &mut String, t: &Total, files: Option<&[&FileStats]>) {
+    s.push_str("{\"Name\":\"");
+    push_json_escaped(s, &t.language);
+    let _ = write!(
+        s,
+        "\",\"Bytes\":{},\"CodeBytes\":0,\"Lines\":{},\"Code\":{},\"Comment\":{},\"Blank\":{},\"Complexity\":{},\"Count\":{},\"WeightedComplexity\":0,\"Files\":[",
+        t.bytes, t.lines, t.code, t.comments, t.blanks, t.complexity, t.files
+    );
+    if let Some(files) = files {
+        for (index, file) in files.iter().enumerate() {
+            if index > 0 {
+                s.push(',');
+            }
+            push_json_file(s, file);
+        }
+    }
+    let _ = write!(s, "],\"LineLength\":null,\"ULOC\":{}}}", t.uloc);
+}
+
+fn push_json_escaped(s: &mut String, value: &str) {
+    for ch in value.chars() {
+        match ch {
+            '\\' => s.push_str("\\\\"),
+            '"' => s.push_str("\\\""),
+            _ => s.push(ch),
+        }
+    }
 }
 
 fn file_extension(path: &str) -> String {
