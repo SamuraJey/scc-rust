@@ -29,6 +29,8 @@ struct Total {
     complexity: usize,
     bytes: usize,
     uloc: usize,
+    generated: usize,
+    minified: usize,
 }
 
 pub fn render(files: &[FileStats], format: &str, by_file: bool) -> Result<String, String> {
@@ -59,6 +61,8 @@ fn totals(files: &[FileStats]) -> Vec<Total> {
         t.complexity += f.complexity;
         t.bytes += f.bytes;
         t.uloc += f.uloc;
+        t.generated += usize::from(f.generated);
+        t.minified += usize::from(f.minified);
     }
     map.into_values().collect()
 }
@@ -88,10 +92,10 @@ fn render_tabular(files: &[FileStats], by_file: bool) -> String {
 fn render_csv(files: &[FileStats], by_file: bool) -> String {
     let mut s = String::new();
     if by_file {
-        s.push_str("Language,Filename,Lines,Code,Comments,Blanks,Complexity,Bytes,ULOC\n");
+        s.push_str("Language,Filename,Lines,Code,Comments,Blanks,Complexity,Bytes,ULOC,Generated,Minified\n");
         for f in files {
             s.push_str(&format!(
-                "{},{},{},{},{},{},{},{},{}\n",
+                "{},{},{},{},{},{},{},{},{},{},{}\n",
                 csv(&f.language),
                 csv(&f.path),
                 f.lines,
@@ -100,14 +104,18 @@ fn render_csv(files: &[FileStats], by_file: bool) -> String {
                 f.blanks,
                 f.complexity,
                 f.bytes,
-                f.uloc
+                f.uloc,
+                f.generated,
+                f.minified
             ));
         }
     } else {
-        s.push_str("Language,Lines,Code,Comments,Blanks,Complexity,Bytes,Files,ULOC\n");
+        s.push_str(
+            "Language,Lines,Code,Comments,Blanks,Complexity,Bytes,Files,ULOC,Generated,Minified\n",
+        );
         for t in totals(files) {
             s.push_str(&format!(
-                "{},{},{},{},{},{},{},{},{}\n",
+                "{},{},{},{},{},{},{},{},{},{},{}\n",
                 csv(&t.language),
                 t.lines,
                 t.code,
@@ -116,7 +124,9 @@ fn render_csv(files: &[FileStats], by_file: bool) -> String {
                 t.complexity,
                 t.bytes,
                 t.files,
-                t.uloc
+                t.uloc,
+                t.generated,
+                t.minified
             ));
         }
     }
