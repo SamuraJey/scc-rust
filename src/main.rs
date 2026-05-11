@@ -1,7 +1,10 @@
 mod cli;
+#[path = "count/mod.rs"]
 mod count;
 mod engine;
+#[path = "format/mod.rs"]
 mod format;
+#[path = "language/mod.rs"]
 mod language;
 mod model;
 
