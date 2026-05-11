@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use crate::model::FileStats;
 
 pub fn count_text(
@@ -13,6 +15,7 @@ pub fn count_text(
         ..FileStats::default()
     };
     let mut in_block = false;
+    let mut unique_code = HashSet::new();
     for line in contents.lines() {
         stats.lines += 1;
         let trimmed = line.trim();
@@ -36,11 +39,13 @@ pub fn count_text(
             }
         } else {
             stats.code += 1;
+            unique_code.insert(trimmed.to_string());
             if !no_complexity {
                 stats.complexity += simple_complexity(line);
             }
         }
     }
+    stats.uloc = unique_code.len();
     stats
 }
 

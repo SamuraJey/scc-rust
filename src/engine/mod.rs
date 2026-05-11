@@ -27,6 +27,9 @@ struct RunConfig {
     large_byte_count: usize,
     include_symlinks: bool,
     binary: bool,
+    no_duplicates: bool,
+    uloc: bool,
+    dryness: bool,
 }
 
 impl Default for RunConfig {
@@ -63,6 +66,9 @@ impl Default for RunConfig {
             large_byte_count: 1_000_000,
             include_symlinks: false,
             binary: false,
+            no_duplicates: false,
+            uloc: false,
+            dryness: false,
         }
     }
 }
@@ -76,6 +82,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let mut stats = Vec::new();
     for path in &config.paths {
         collect(Path::new(path), &config, &mut stats)?;
+    }
+    if config.no_duplicates {
+        remove_duplicate_files(&mut stats);
     }
     stats.sort_by(|a, b| a.language.cmp(&b.language).then(a.path.cmp(&b.path)));
     if let Some(spec) = &config.format_multi {
@@ -111,6 +120,12 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             "--by-file" => cfg.by_file = true,
             "--include-symlinks" => cfg.include_symlinks = true,
             "--binary" => cfg.binary = true,
+            "-d" | "--no-duplicates" => cfg.no_duplicates = true,
+            "-u" | "--uloc" => cfg.uloc = true,
+            "-a" | "--dryness" => {
+                cfg.dryness = true;
+                cfg.uloc = true;
+            }
             "-c" | "--no-complexity" => cfg.no_complexity = true,
             "-l" | "--languages" => cfg.languages = true,
             "-i" | "--include-ext" => {
@@ -351,4 +366,18 @@ fn write_format_multi(spec: &str, stats: &[FileStats], config: &RunConfig) -> Re
         }
     }
     Ok(())
+}
+
+fn remove_duplicate_files(stats: &mut Vec<FileStats>) {
+    let mut seen = HashSet::new();
+    stats.retain(|file| {
+        seen.insert((
+            file.language.clone(),
+            file.lines,
+            file.blanks,
+            file.comments,
+            file.code,
+            file.bytes,
+        ))
+    });
 }
