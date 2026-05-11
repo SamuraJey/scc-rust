@@ -14,6 +14,11 @@ fn exposes_help_version_and_rejects_non_original_mcp_flag() {
     let mcp = Command::new(bin).arg("--mcp").output().expect("run mcp");
     assert!(!mcp.status.success());
     assert!(String::from_utf8_lossy(&mcp.stderr).contains("unknown flag: --mcp"));
+
+    let uppercase_version = Command::new(bin).arg("-V").output().expect("run -V");
+    assert!(!uppercase_version.status.success());
+    assert!(String::from_utf8_lossy(&uppercase_version.stderr)
+        .contains("unknown shorthand flag: 'V' in -V"));
 }
 
 #[test]
@@ -103,6 +108,54 @@ fn supports_equals_form_for_boolean_flags() {
     assert!(
         stdout.contains("Processed "),
         "--no-size=false should leave the default size footer enabled: {stdout}"
+    );
+}
+
+#[test]
+fn cli_value_edges_follow_original_flag_parsing() {
+    let bin = env!("CARGO_BIN_EXE_scc");
+    let fixture = "fixtures/simple";
+
+    let missing_format = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .arg("--format")
+        .output()
+        .unwrap();
+    assert!(!missing_format.status.success());
+    assert!(String::from_utf8_lossy(&missing_format.stderr)
+        .contains("Error: flag needs an argument: --format"));
+
+    let negative_wage = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--avg-wage", "-1", fixture])
+        .output()
+        .unwrap();
+    assert!(
+        negative_wage.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&negative_wage.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&negative_wage.stdout)
+            .contains("Estimated Cost to Develop (organic) $0"),
+        "stdout={}",
+        String::from_utf8_lossy(&negative_wage.stdout)
+    );
+
+    let negative_gc = Command::new(bin)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--file-gc-count", "-1", fixture])
+        .output()
+        .unwrap();
+    assert!(
+        negative_gc.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&negative_gc.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&negative_gc.stdout).contains("Rust"),
+        "stdout={}",
+        String::from_utf8_lossy(&negative_gc.stdout)
     );
 }
 

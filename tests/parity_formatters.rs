@@ -119,6 +119,22 @@ fn format_name_and_multi_rules_are_original_compatible() {
         "uppercase --format should be accepted like original scc"
     );
 
+    let unknown_format = Command::new(bin())
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--format", "NOPE", "fixtures/simple"])
+        .output()
+        .unwrap();
+    assert!(
+        unknown_format.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&unknown_format.stderr)
+    );
+    let unknown_stdout = String::from_utf8_lossy(&unknown_format.stdout);
+    assert!(
+        unknown_stdout.contains("Language") && unknown_stdout.contains("Rust"),
+        "unknown --format should fall back to the original tabular output: {unknown_stdout}"
+    );
+
     let out = Command::new(bin())
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .args([

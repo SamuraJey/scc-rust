@@ -91,7 +91,7 @@ pub fn render(
             &options,
         )),
         "openmetrics" => Ok(render_openmetrics(files, options.by_file, sort_by)),
-        other => Err(format!("invalid format: {other}")),
+        _ => Ok(render_tabular(files, false, sort_by, options)),
     }
 }
 

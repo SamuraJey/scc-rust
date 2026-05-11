@@ -528,17 +528,13 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
     if cfg.paths.is_empty() {
         cfg.paths.push(".".to_string());
     }
-    if !format::FORMATS.contains(&cfg.format.as_str()) {
-        return Err(format!("invalid format: {}", cfg.format));
-    }
     Ok(cfg)
 }
 
 fn need_value(args: &[String], index: usize, flag: &str) -> Result<String, String> {
     args.get(index + 1)
-        .filter(|v| !v.starts_with('-'))
         .cloned()
-        .ok_or_else(|| format!("flag needs an argument: {flag}"))
+        .ok_or_else(|| format!("Error: flag needs an argument: {flag}"))
 }
 
 fn parse_positive_usize(args: &[String], index: usize, flag: &str) -> Result<usize, String> {
