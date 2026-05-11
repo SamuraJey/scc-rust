@@ -74,6 +74,11 @@ fn remap_all_applies_content_markers_to_detected_files() {
         "# python-marker\nprint('this is python-shaped')\n",
     )
     .unwrap();
+    fs::write(
+        dir.join("rust_marker.rs"),
+        "// python-marker\nfn main() { if true { println!(\"x\"); } }\n\n",
+    )
+    .unwrap();
 
     let all = Command::new(bin())
         .args([
@@ -101,7 +106,15 @@ fn remap_all_applies_content_markers_to_detected_files() {
             && stdout
                 .lines()
                 .any(|line| line.starts_with("Python,") && line.contains(",2,2,0,0,")),
-        "remap-all should preserve original counted stats while changing language: {stdout}"
+        "remap-all should use original scc's generic remap counter for marker-matched files: {stdout}"
+    );
+    assert!(
+        stdout.lines().any(|line| {
+            line.starts_with("Python,")
+                && line.contains("rust_marker.rs")
+                && line.contains(",3,2,0,1,0,")
+        }),
+        "remap-all should recount Rust-shaped files with original scc's generic remap counter: {stdout}"
     );
     assert!(
         !stdout.contains("header.customlang"),

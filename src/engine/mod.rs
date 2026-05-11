@@ -1450,36 +1450,45 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
         .find_map(|ext| config.count_as.get(ext));
     let detected = counted_as
         .and_then(|value| {
-            language::resolve_count_as(value).map(|lang| (lang.name.to_string(), Some(lang)))
+            language::resolve_count_as(value).map(|lang| (lang.name.to_string(), Some(lang), false))
         })
-        .or_else(|| counted_as.map(|value| (value.to_string(), language::language_by_name(value))))
+        .or_else(|| {
+            counted_as.map(|value| (value.to_string(), language::language_by_name(value), false))
+        })
         .or_else(|| {
             (!config.include_ext.is_empty()).then(|| {
                 extensions
                     .iter()
                     .filter(|ext| config.include_ext.contains(*ext))
                     .find_map(|ext| language::detect_from_extension(ext, &contents))
-                    .map(|lang| (lang.name.to_string(), Some(lang)))
+                    .map(|lang| (lang.name.to_string(), Some(lang), false))
             })?
         })
         .or_else(|| {
-            language::detect(path, &contents).map(|lang| (lang.name.to_string(), Some(lang)))
+            language::detect(path, &contents).map(|lang| (lang.name.to_string(), Some(lang), false))
         })
-        .map(|(language_name, rules)| {
-            let language_name =
-                remap_language_name(&contents, &config.remap_all).unwrap_or(language_name);
-            (language_name, rules)
+        .map(|(language_name, rules, disable_complexity)| {
+            if let Some((remapped_name, remapped_rules)) =
+                remap_language_generic(&contents, &config.remap_all)
+            {
+                (remapped_name, remapped_rules, true)
+            } else {
+                (language_name, rules, disable_complexity)
+            }
         })
-        .or_else(|| remap_language(&contents, &config.remap_unknown));
+        .or_else(|| {
+            remap_language(&contents, &config.remap_unknown)
+                .map(|(language_name, rules)| (language_name, rules, false))
+        });
 
-    Ok(detected.map(|(lang, rules)| {
+    Ok(detected.map(|(lang, rules, disable_complexity)| {
         let process_start = Instant::now();
         let mut stat = count::count_text(
             path.display().to_string(),
             lang,
             rules,
             &contents,
-            config.no_complexity,
+            config.no_complexity || disable_complexity,
             config.uloc,
             config.character,
         );
@@ -1538,9 +1547,14 @@ fn remap_language(
     })
 }
 
-fn remap_language_name(contents: &str, mappings: &[(String, String)]) -> Option<String> {
+fn remap_language_generic(
+    contents: &str,
+    mappings: &[(String, String)],
+) -> Option<(String, Option<&'static language::Language>)> {
     mappings.iter().find_map(|(needle, language_name)| {
-        contents.contains(needle).then(|| language_name.clone())
+        contents
+            .contains(needle)
+            .then(|| (language_name.clone(), None))
     })
 }
 
