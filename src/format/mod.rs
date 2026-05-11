@@ -55,12 +55,16 @@ pub fn render(
 ) -> Result<String, String> {
     match format {
         "tabular" | "wide" => Ok(render_tabular(files, format == "wide", sort_by, options)),
-        "json" | "json2" => Ok(render_json(files, options.by_file, sort_by)),
-        "csv" | "csv-stream" => Ok(render_csv(files, options.by_file, sort_by, options)),
+        "json" => Ok(render_json(files, options.by_file, sort_by)),
+        "json2" => Ok(render_json2(files, options.by_file, sort_by)),
+        "csv" => Ok(render_csv(files, options.by_file, sort_by)),
+        "csv-stream" => Ok(render_csv_stream(files, sort_by)),
         "cloc-yaml" | "cloc-yml" => Ok(render_yaml(files, sort_by)),
-        "html" | "html-table" => Ok(render_html(files, options.by_file, sort_by)),
-        "sql" | "sql-insert" => Ok(render_sql(files, sort_by)),
-        "openmetrics" => Ok(render_openmetrics(files, sort_by)),
+        "html" => Ok(render_html(files, options.by_file, sort_by, false)),
+        "html-table" => Ok(render_html(files, options.by_file, sort_by, true)),
+        "sql" => Ok(render_sql(files, sort_by, true)),
+        "sql-insert" => Ok(render_sql(files, sort_by, false)),
+        "openmetrics" => Ok(render_openmetrics(files, options.by_file, sort_by)),
         other => Err(format!("invalid format: {other}")),
     }
 }
@@ -336,12 +340,7 @@ fn mean_line_length_total(total: &Total) -> usize {
         .unwrap_or(0)
 }
 
-fn render_csv(
-    files: &[FileStats],
-    by_file: bool,
-    sort_by: &str,
-    _options: RenderOptions,
-) -> String {
+fn render_csv(files: &[FileStats], by_file: bool, sort_by: &str) -> String {
     let mut s = String::new();
     if by_file {
         s.push_str("Language,Provider,Filename,Lines,Code,Comments,Blanks,Complexity,Bytes,ULOC\n");
@@ -380,81 +379,251 @@ fn render_csv(
     s
 }
 
-fn render_json(files: &[FileStats], by_file: bool, sort_by: &str) -> String {
-    if by_file {
-        let body = sorted_files(files, sort_by)
-            .iter()
-            .map(|file| json_file(file))
-            .collect::<Vec<_>>()
-            .join(",");
-        format!("[{}]\n", body)
-    } else {
-        let body = totals(files, sort_by)
-            .iter()
-            .map(json_total)
-            .collect::<Vec<_>>()
-            .join(",");
-        format!("[{}]\n", body)
+fn render_csv_stream(files: &[FileStats], sort_by: &str) -> String {
+    let mut s = String::from(
+        "Language,Provider,Filename,Lines,Code,Comments,Blanks,Complexity,Bytes,Uloc\n",
+    );
+    for f in sorted_files(files, sort_by) {
+        s.push_str(&format!(
+            "{},{},{},{},{},{},{},{},{},{}\n",
+            csv(&display_language(f)),
+            csv_always(&f.path),
+            csv_always(file_name(&f.path)),
+            f.lines,
+            f.code,
+            f.comments,
+            f.blanks,
+            f.complexity,
+            f.bytes,
+            f.uloc
+        ));
     }
+    s
+}
+
+fn render_json(files: &[FileStats], by_file: bool, sort_by: &str) -> String {
+    format!("[{}]", json_language_summary(files, by_file, sort_by))
+}
+
+fn render_json2(files: &[FileStats], by_file: bool, sort_by: &str) -> String {
+    let code = grand_total(&totals(files, sort_by)).code;
+    let (cost, schedule, people) = cocomo_estimates(code);
+    format!(
+        "{{\"languageSummary\":[{}],\"estimatedCost\":{},\"estimatedScheduleMonths\":{},\"estimatedPeople\":{}}}",
+        json_language_summary(files, by_file, sort_by),
+        json_float(cost),
+        json_float(schedule),
+        json_float(people)
+    )
+}
+
+fn json_language_summary(files: &[FileStats], by_file: bool, sort_by: &str) -> String {
+    let sorted_files = by_file.then(|| sorted_files(files, sort_by));
+    totals(files, sort_by)
+        .iter()
+        .map(|total| {
+            let language_files = sorted_files.as_ref().map(|files| {
+                files
+                    .iter()
+                    .copied()
+                    .filter(|file| display_language(file) == total.language)
+                    .collect::<Vec<_>>()
+            });
+            json_total(total, language_files.as_deref())
+        })
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 fn render_yaml(files: &[FileStats], sort_by: &str) -> String {
-    let mut s = String::from("---\nheader:\n  generated_by: scc-rust stage-one\nSUM:\n");
-    for t in totals(files, sort_by) {
+    let totals = totals(files, sort_by);
+    let grand = grand_total(&totals);
+    let mut s = format!(
+        "# https://github.com/boyter/scc/\nheader:\n  url: https://github.com/boyter/scc/\n  version: 3.7.0\n  elapsed_seconds: 0\n  n_files: {}\n  n_lines: {}\n  files_per_second: .inf\n  lines_per_second: .inf\n",
+        grand.files, grand.lines
+    );
+    for t in &totals {
         s.push_str(&format!(
-            "  {}:\n    nFiles: {}\n    code: {}\n",
-            t.language, t.files, t.code
+            "{}:\n  name: {}\n  code: {}\n  comment: {}\n  blank: {}\n  nFiles: {}\n",
+            t.language, t.language, t.code, t.comments, t.blanks, t.files
         ));
+    }
+    s.push_str(&format!(
+        "SUM:\n  code: {}\n  comment: {}\n  blank: {}\n  nFiles: {}\n",
+        grand.code, grand.comments, grand.blanks, grand.files
+    ));
+    s
+}
+
+fn render_html(files: &[FileStats], by_file: bool, sort_by: &str, table_only: bool) -> String {
+    let totals = totals(files, sort_by);
+    let grand = grand_total(&totals);
+    let mut s = String::new();
+    if !table_only {
+        s.push_str("<!doctype html><html><body>");
+    }
+    s.push_str("<table id=\"scc-table\">\n\t<thead><tr>\n\t\t<th>Language</th>\n\t\t<th>Files</th>\n\t\t<th>Lines</th>\n\t\t<th>Blank</th>\n\t\t<th>Comment</th>\n\t\t<th>Code</th>\n\t\t<th>Complexity</th>\n\t\t<th>Bytes</th>\n\t\t<th>Uloc</th>\n\t</tr></thead>\n\t<tbody>");
+    let sorted_files = by_file.then(|| sorted_files(files, sort_by));
+    for t in &totals {
+        push_html_summary_row(&mut s, t, "th");
+        if by_file {
+            let Some(sorted_files) = &sorted_files else {
+                continue;
+            };
+            for f in sorted_files
+                .iter()
+                .copied()
+                .filter(|file| display_language(file) == t.language)
+            {
+                push_html_file_row(&mut s, f);
+            }
+        }
+    }
+    s.push_str("</tbody>\n\t<tfoot>");
+    let mut total = grand;
+    total.language = "Total".to_string();
+    push_html_summary_row(&mut s, &total, "th");
+    s.push_str("</tfoot></table>");
+    if !table_only {
+        s.push_str("</body></html>");
     }
     s
 }
 
-fn render_html(files: &[FileStats], by_file: bool, sort_by: &str) -> String {
-    let mut s =
-        String::from("<!doctype html><table><tr><th>Language</th><th>Files</th><th>Code</th></tr>");
+fn push_html_summary_row(s: &mut String, t: &Total, cell: &str) {
+    s.push_str(&format!(
+        "<tr>\n\t\t<{cell}>{}</{cell}>\n\t\t<{cell}>{}</{cell}>\n\t\t<{cell}>{}</{cell}>\n\t\t<{cell}>{}</{cell}>\n\t\t<{cell}>{}</{cell}>\n\t\t<{cell}>{}</{cell}>\n\t\t<{cell}>{}</{cell}>\n\t\t<{cell}>{}</{cell}>\n\t\t<{cell}>{}</{cell}>\n\t</tr>",
+        esc(&t.language),
+        t.files,
+        t.lines,
+        t.blanks,
+        t.comments,
+        t.code,
+        t.complexity,
+        t.bytes,
+        t.uloc
+    ));
+}
+
+fn push_html_file_row(s: &mut String, f: &FileStats) {
+    s.push_str(&format!(
+        "<tr>\n\t\t<td>{}</td>\n\t\t<td></td>\n\t\t<td>{}</td>\n\t\t<td>{}</td>\n\t\t<td>{}</td>\n\t\t<td>{}</td>\n\t\t<td>{}</td>\n\t\t<td>{}</td>\n\t\t<td>{}</td>\n\t</tr>",
+        esc(&f.path),
+        f.lines,
+        f.blanks,
+        f.comments,
+        f.code,
+        f.complexity,
+        f.bytes,
+        f.uloc
+    ));
+}
+
+fn render_sql(files: &[FileStats], sort_by: &str, include_schema: bool) -> String {
+    let totals = totals(files, sort_by);
+    let grand = grand_total(&totals);
+    let project = sql_project(files);
+    let (cost, schedule, people) = cocomo_estimates(grand.code);
+    let mut s = String::new();
+    if include_schema {
+        s.push_str(
+            "create table metadata (   -- github.com/boyter/scc v 3.7.0\n             timestamp text,\n             Project   text,\n             elapsed_s real,\n             estimated_cost real,\n             estimated_schedule_months real,\n             estimated_people real);\ncreate table t        (\n             Project       text   ,\n             Language      text   ,\n             File          text   ,\n             File_dirname  text   ,\n             File_basename text   ,\n             nByte         integer,\n             nBlank        integer,\n             nComment      integer,\n             nCode         integer,\n             nComplexity   integer,\n             nUloc         integer    \n);\n",
+        );
+    } else {
+        s.push('\n');
+    }
+    s.push_str("begin transaction;\n");
+    for f in sorted_files(files, sort_by) {
+        let dirname = file_dirname(&f.path);
+        s.push_str(&format!(
+            "insert into t values('{}', '{}', '{}', '{}', '{}', {}, {}, {}, {}, {}, {});\n",
+            sql_escape(&project),
+            sql_escape(&display_language(f)),
+            sql_escape(&f.path),
+            sql_escape(&dirname),
+            sql_escape(file_name(&f.path)),
+            f.bytes,
+            f.blanks,
+            f.comments,
+            f.code,
+            f.complexity,
+            f.uloc
+        ));
+    }
+    s.push_str("commit;\nbegin transaction;\n");
+    s.push_str(&format!(
+        "insert into metadata values('1970-01-01 00:00:00', '{}', 0.000000, {:.6}, {:.6}, {:.6});\n",
+        sql_escape(&project),
+        cost,
+        schedule,
+        people
+    ));
+    s.push_str("commit;");
+    s
+}
+
+fn render_openmetrics(files: &[FileStats], by_file: bool, sort_by: &str) -> String {
+    let mut s = String::from(
+        "# TYPE scc_files gauge\n# HELP scc_files Number of sourcecode files.\n# TYPE scc_lines gauge\n# HELP scc_lines Number of lines.\n# TYPE scc_code gauge\n# HELP scc_code Number of lines of actual code.\n# TYPE scc_comments gauge\n# HELP scc_comments Number of comments.\n# TYPE scc_blanks gauge\n# HELP scc_blanks Number of blank lines.\n# TYPE scc_complexity gauge\n# HELP scc_complexity Code complexity.\n# TYPE scc_bytes gauge\n# UNIT scc_bytes bytes\n# HELP scc_bytes Size in bytes.\n",
+    );
     if by_file {
         for f in sorted_files(files, sort_by) {
+            let lang = esc(&display_language(f));
+            let path = esc(&f.path);
             s.push_str(&format!(
-                "<tr><td>{}</td><td>1</td><td>{}</td></tr>",
-                esc(&f.language),
+                "scc_lines{{language=\"{lang}\",file=\"{path}\"}} {}\n",
+                f.lines
+            ));
+            s.push_str(&format!(
+                "scc_code{{language=\"{lang}\",file=\"{path}\"}} {}\n",
                 f.code
             ));
-        }
-    } else {
-        for t in totals(files, sort_by) {
             s.push_str(&format!(
-                "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
-                esc(&t.language),
-                t.files,
-                t.code
+                "scc_comments{{language=\"{lang}\",file=\"{path}\"}} {}\n",
+                f.comments
+            ));
+            s.push_str(&format!(
+                "scc_blanks{{language=\"{lang}\",file=\"{path}\"}} {}\n",
+                f.blanks
+            ));
+            s.push_str(&format!(
+                "scc_complexity{{language=\"{lang}\",file=\"{path}\"}} {}\n",
+                f.complexity
+            ));
+            s.push_str(&format!(
+                "scc_bytes{{language=\"{lang}\",file=\"{path}\"}} {}\n",
+                f.bytes
             ));
         }
+        s.push_str("# EOF");
+        return s;
     }
-    s.push_str("</table>\n");
-    s
-}
-
-fn render_sql(files: &[FileStats], sort_by: &str) -> String {
-    let mut s =
-        String::from("CREATE TABLE metadata(language TEXT, files INTEGER, code INTEGER);\n");
     for t in totals(files, sort_by) {
+        let language = esc(&t.language);
         s.push_str(&format!(
-            "INSERT INTO metadata(language, files, code) VALUES('{}', {}, {});\n",
-            t.language.replace('\'', "''"),
-            t.files,
-            t.code
+            "scc_files{{language=\"{language}\"}} {}\n",
+            t.files
         ));
-    }
-    s
-}
-
-fn render_openmetrics(files: &[FileStats], sort_by: &str) -> String {
-    let mut s = String::new();
-    for t in totals(files, sort_by) {
         s.push_str(&format!(
-            "scc_code_lines{{language=\"{}\"}} {}\n",
-            esc(&t.language),
-            t.code
+            "scc_lines{{language=\"{language}\"}} {}\n",
+            t.lines
+        ));
+        s.push_str(&format!("scc_code{{language=\"{language}\"}} {}\n", t.code));
+        s.push_str(&format!(
+            "scc_comments{{language=\"{language}\"}} {}\n",
+            t.comments
+        ));
+        s.push_str(&format!(
+            "scc_blanks{{language=\"{language}\"}} {}\n",
+            t.blanks
+        ));
+        s.push_str(&format!(
+            "scc_complexity{{language=\"{language}\"}} {}\n",
+            t.complexity
+        ));
+        s.push_str(&format!(
+            "scc_bytes{{language=\"{language}\"}} {}\n",
+            t.bytes
         ));
     }
     s
@@ -518,13 +687,115 @@ fn sorted_files<'a>(files: &'a [FileStats], sort_by: &str) -> Vec<&'a FileStats>
 }
 
 fn json_file(f: &FileStats) -> String {
-    format!("{{\"Name\":\"{}\",\"Language\":\"{}\",\"Lines\":{},\"Blank\":{},\"Comment\":{},\"Code\":{},\"Complexity\":{},\"Bytes\":{},\"ULOC\":{}}}", esc(&f.path), esc(&f.language), f.lines, f.blanks, f.comments, f.code, f.complexity, f.bytes, f.uloc)
+    let language = display_language(f);
+    let extension = file_extension(&f.path);
+    format!(
+        "{{\"Language\":\"{}\",\"PossibleLanguages\":[\"{}\"],\"Filename\":\"{}\",\"Extension\":\"{}\",\"Location\":\"{}\",\"Symlocation\":\"\",\"Bytes\":{},\"Lines\":{},\"Code\":{},\"Comment\":{},\"Blank\":{},\"Complexity\":{},\"WeightedComplexity\":0,\"Hash\":null,\"Binary\":false,\"Minified\":{},\"Generated\":{},\"EndPoint\":0,\"Uloc\":{}}}",
+        esc(&language),
+        esc(&language),
+        esc(file_name(&f.path)),
+        esc(&extension),
+        esc(&f.path),
+        f.bytes,
+        f.lines,
+        f.code,
+        f.comments,
+        f.blanks,
+        f.complexity,
+        f.minified,
+        f.generated,
+        f.uloc
+    )
 }
-fn json_total(t: &Total) -> String {
-    format!("{{\"Name\":\"{}\",\"Lines\":{},\"Blank\":{},\"Comment\":{},\"Code\":{},\"Complexity\":{},\"Bytes\":{},\"Count\":{},\"ULOC\":{}}}", esc(&t.language), t.lines, t.blanks, t.comments, t.code, t.complexity, t.bytes, t.files, t.uloc)
+
+fn json_total(t: &Total, files: Option<&[&FileStats]>) -> String {
+    let files = files
+        .map(|files| {
+            files
+                .iter()
+                .map(|file| json_file(file))
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .unwrap_or_default();
+    format!(
+        "{{\"Name\":\"{}\",\"Bytes\":{},\"CodeBytes\":0,\"Lines\":{},\"Code\":{},\"Comment\":{},\"Blank\":{},\"Complexity\":{},\"Count\":{},\"WeightedComplexity\":0,\"Files\":[{}],\"LineLength\":null,\"ULOC\":{}}}",
+        esc(&t.language),
+        t.bytes,
+        t.lines,
+        t.code,
+        t.comments,
+        t.blanks,
+        t.complexity,
+        t.files,
+        files,
+        t.uloc
+    )
+}
+
+fn file_extension(path: &str) -> String {
+    std::path::Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("")
+        .to_string()
+}
+
+fn file_dirname(path: &str) -> String {
+    std::path::Path::new(path)
+        .parent()
+        .map(|parent| {
+            let mut parent = parent.to_string_lossy().to_string();
+            if !parent.ends_with('/') {
+                parent.push('/');
+            }
+            parent
+        })
+        .unwrap_or_default()
+}
+
+fn sql_project(files: &[FileStats]) -> String {
+    files
+        .first()
+        .map(|file| {
+            std::path::Path::new(&file.path)
+                .parent()
+                .and_then(|parent| parent.to_str())
+                .unwrap_or(".")
+                .to_string()
+        })
+        .unwrap_or_else(|| ".".to_string())
+}
+
+fn sql_escape(value: &str) -> String {
+    value.replace('\'', "''")
+}
+
+fn cocomo_estimates(code: usize) -> (f64, f64, f64) {
+    let effort_months = 2.4 * (code as f64 / 1_000.0).max(0.001).powf(1.05);
+    let schedule = 2.5 * effort_months.powf(0.38);
+    let people = if schedule > 0.0 {
+        effort_months / schedule
+    } else {
+        0.0
+    };
+    let cost = effort_months * 56_280.0 / 12.0 * 2.4;
+    (cost, schedule, people)
+}
+
+fn json_float(value: f64) -> String {
+    if value.is_finite() {
+        format!("{value}")
+    } else {
+        "0".to_string()
+    }
 }
 fn esc(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('"', "\\\"")
+    s.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+        .replace('\t', "\\t")
 }
 fn csv(s: &str) -> String {
     if s.contains([',', '"', '\n']) {
@@ -532,4 +803,8 @@ fn csv(s: &str) -> String {
     } else {
         s.to_string()
     }
+}
+
+fn csv_always(s: &str) -> String {
+    format!("\"{}\"", s.replace('"', "\"\""))
 }
