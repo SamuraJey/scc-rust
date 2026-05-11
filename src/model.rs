@@ -8,4 +8,5 @@ pub struct FileStats {
     pub code: usize,
     pub complexity: usize,
     pub bytes: usize,
+    pub uloc: usize,
 }
