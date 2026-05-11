@@ -16,6 +16,11 @@ struct RunConfig {
     format: String,
     sort_by: String,
     character: bool,
+    percent: bool,
+    no_cocomo: bool,
+    no_size: bool,
+    no_hborder: bool,
+    ci: bool,
     by_file: bool,
     no_complexity: bool,
     output: Option<String>,
@@ -55,6 +60,11 @@ impl Default for RunConfig {
             format: "tabular".to_string(),
             sort_by: String::new(),
             character: false,
+            percent: false,
+            no_cocomo: false,
+            no_size: false,
+            no_hborder: false,
+            ci: false,
             by_file: false,
             no_complexity: false,
             output: None,
@@ -121,9 +131,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let rendered = format::render(
         &stats,
         &config.format,
-        config.by_file,
         &config.sort_by,
-        config.character,
+        render_options(&config),
     )?;
     write_output(&rendered, config.output.as_deref())
 }
@@ -164,6 +173,12 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             }
             "--by-file" => cfg.by_file = true,
             "-m" | "--character" => cfg.character = true,
+            "-p" | "--percent" => cfg.percent = true,
+            "--ci" => cfg.ci = true,
+            "-w" | "--wide" => cfg.format = "wide".to_string(),
+            "--no-cocomo" => cfg.no_cocomo = true,
+            "--no-size" => cfg.no_size = true,
+            "--no-hborder" => cfg.no_hborder = true,
             "--include-symlinks" => cfg.include_symlinks = true,
             "--binary" => cfg.binary = true,
             "--count-ignore" => cfg.count_ignore = true,
@@ -700,13 +715,7 @@ fn write_format_multi(spec: &str, stats: &[FileStats], config: &RunConfig) -> Re
         if !format::FORMATS.contains(&fmt) {
             return Err(format!("invalid format: {fmt}"));
         }
-        let rendered = format::render(
-            stats,
-            fmt,
-            config.by_file,
-            &config.sort_by,
-            config.character,
-        )?;
+        let rendered = format::render(stats, fmt, &config.sort_by, render_options(config))?;
         if target == "stdout" {
             print!("{rendered}");
         } else {
@@ -714,6 +723,19 @@ fn write_format_multi(spec: &str, stats: &[FileStats], config: &RunConfig) -> Re
         }
     }
     Ok(())
+}
+
+fn render_options(config: &RunConfig) -> format::RenderOptions {
+    format::RenderOptions {
+        by_file: config.by_file,
+        character: config.character,
+        percent: config.percent,
+        no_cocomo: config.no_cocomo,
+        no_size: config.no_size,
+        no_hborder: config.no_hborder,
+        ci: config.ci,
+        show_generated_columns: config.detect_generated || config.detect_minified,
+    }
 }
 
 fn remove_duplicate_files(stats: &mut Vec<FileStats>) {

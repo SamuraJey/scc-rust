@@ -227,6 +227,65 @@ fn character_flag_reports_max_and_mean_line_lengths_in_tabular_output() {
         !stdout.contains("MaxLine") && !stdout.contains("MeanLine"),
         "csv should remain compatible with original scc: {stdout}"
     );
+    assert!(
+        !stdout
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .contains("Generated"),
+        "plain csv should not include generated/minified columns: {stdout}"
+    );
+}
+
+#[test]
+fn tabular_output_flags_affect_wide_percent_and_footers() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-format-flags-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("a.rs"), "fn main() {}\n// c\n\n").unwrap();
+    fs::write(dir.join("b.go"), "package main\nfunc main() {}\n").unwrap();
+
+    let wide = Command::new(bin())
+        .args(["--wide", "--percent", "--ci", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(wide.status.success());
+    let stdout = String::from_utf8_lossy(&wide.stdout);
+    assert!(stdout.contains("Complexity/Lines"), "stdout={stdout}");
+    assert!(stdout.contains("Percentage"), "stdout={stdout}");
+    assert!(stdout.contains("Total"), "stdout={stdout}");
+    assert!(
+        stdout.contains("Estimated Cost to Develop"),
+        "stdout={stdout}"
+    );
+    assert!(stdout.contains("Processed "), "stdout={stdout}");
+    assert!(
+        stdout.lines().any(|line| line.starts_with("---")),
+        "--ci should use ASCII horizontal borders: {stdout}"
+    );
+
+    let suppressed = Command::new(bin())
+        .args(["--no-cocomo", "--no-size", "--ci", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(suppressed.status.success());
+    let stdout = String::from_utf8_lossy(&suppressed.stdout);
+    assert!(stdout.contains("Total"), "stdout={stdout}");
+    assert!(!stdout.contains("Estimated Cost"), "stdout={stdout}");
+    assert!(!stdout.contains("Processed "), "stdout={stdout}");
+
+    let no_border = Command::new(bin())
+        .args(["--no-hborder", "--ci", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(no_border.status.success());
+    let stdout = String::from_utf8_lossy(&no_border.stdout);
+    assert!(
+        !stdout
+            .lines()
+            .any(|line| !line.is_empty() && line.bytes().all(|b| b == b'-')),
+        "--no-hborder should suppress separator rows: {stdout}"
+    );
 }
 
 fn first_csv_language(stdout: &str) -> Option<&str> {
