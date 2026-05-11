@@ -216,9 +216,14 @@ pub fn run(mut argv: Vec<String>) -> i32 {
     argv = normalize_equals_flags(argv);
     let args = &argv[1..];
 
-    if args.iter().any(|arg| arg == "--version" || arg == "-V") {
+    if args.iter().any(|arg| arg == "--version") {
         println!("scc version {}", VERSION);
         return 0;
+    }
+
+    if args.iter().any(|arg| arg == "-V") {
+        eprintln!("Error: unknown shorthand flag: 'V' in -V");
+        return 1;
     }
 
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
