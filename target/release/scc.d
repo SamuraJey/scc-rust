@@ -1,0 +1,1 @@
+/home/samuraj/Documents/code/scc/.omx/team/execute-omx-plans-prd-a62dd1cc/worktrees/worker-1/scc-rust/target/release/scc: /home/samuraj/Documents/code/scc/.omx/team/execute-omx-plans-prd-a62dd1cc/worktrees/worker-1/scc-rust/src/main.rs
