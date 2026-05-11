@@ -81,12 +81,24 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             }
             "--by-file" => cfg.by_file = true,
             "-c" | "--no-complexity" => cfg.no_complexity = true,
+            "-l" | "--languages" => cfg.languages = true,
+            "-i" | "--include-ext" => {
+                extend_ext_set(&mut cfg.include_ext, &need_value(args, i, arg)?);
+                i += 2;
+                continue;
+            }
+            "-x" | "--exclude-ext" => {
+                extend_ext_set(&mut cfg.exclude_ext, &need_value(args, i, arg)?);
+                i += 2;
+                continue;
+            }
+            "--count-as" => {
+                parse_count_as(&mut cfg.count_as, &need_value(args, i, arg)?)?;
+                i += 2;
+                continue;
+            }
             "-s"
             | "--sort"
-            | "-i"
-            | "--include-ext"
-            | "-x"
-            | "--exclude-ext"
             | "-n"
             | "--exclude-file"
             | "--exclude-dir"
@@ -106,7 +118,6 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             | "--not-match"
             | "--large-line-count"
             | "--large-byte-count"
-            | "--count-as"
             | "--sql-project"
             | "--remap-unknown"
             | "--remap-all"
