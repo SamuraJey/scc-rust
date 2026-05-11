@@ -90,10 +90,20 @@ pub fn collect(paths: &[String], opts: &Options) -> Result<Vec<Stats>, String> {
         let Some(lang) = language_for(&file, &remap) else {
             continue;
         };
+        let metadata = match fs::metadata(&file) {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        if opts.no_large && (metadata.len() > opts.large_byte_count) {
+            continue;
+        }
         let content = match fs::read_to_string(&file) {
             Ok(c) => c,
             Err(_) => continue,
         };
+        if opts.no_large && (content.lines().count() as u64 > opts.large_line_count) {
+            continue;
+        }
         if opts.no_duplicates && !seen.insert(content.clone()) {
             continue;
         }
