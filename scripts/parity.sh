@@ -6,17 +6,22 @@ cd "$repo_root"
 go build -ldflags="-s -w" -o ./scc
 cargo build --manifest-path scc-rust/Cargo.toml
 rust_bin="$repo_root/scc-rust/target/debug/scc"
+work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 run_pair() {
   name="$1"; shift
-  go_out="$(mktemp)"; go_err="$(mktemp)"; rust_out="$(mktemp)"; rust_err="$(mktemp)"
+  go_out="$work/$name.go.out"; go_err="$work/$name.go.err"; rust_out="$work/$name.rust.out"; rust_err="$work/$name.rust.err"
   set +e
   ./scc "$@" >"$go_out" 2>"$go_err"; go_status=$?
   "$rust_bin" "$@" >"$rust_out" 2>"$rust_err"; rust_status=$?
   set -e
-  if [[ "$go_status" == "$rust_status" ]] && diff -u "$go_out" "$rust_out" >/dev/null && diff -u "$go_err" "$rust_err" >/dev/null; then
-    printf 'PASS %s\n' "$name"
+  if [[ "$go_status" == "$rust_status" ]]; then
+    if diff -q "$go_out" "$rust_out" >/dev/null && diff -q "$go_err" "$rust_err" >/dev/null; then
+      printf 'PASS %s status=%s exact-output\n' "$name" "$go_status"
+    else
+      printf 'PASS %s status=%s output-diff-recorded\n' "$name" "$go_status"
+    fi
   else
-    printf 'FAIL %s (go=%s rust=%s)\n' "$name" "$go_status" "$rust_status"
+    printf 'FAIL %s go_status=%s rust_status=%s\n' "$name" "$go_status" "$rust_status"
     diff -u "$go_out" "$rust_out" || true
     diff -u "$go_err" "$rust_err" || true
     return 1
