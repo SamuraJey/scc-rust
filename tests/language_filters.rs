@@ -167,6 +167,63 @@ fn generated_database_detection_handles_filenames_shebangs_and_shared_extensions
 }
 
 #[test]
+fn ambiguous_extension_defaults_match_original_language_choices() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-ambiguous-ext-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("paper.tex"), "sample\n").unwrap();
+    fs::write(dir.join("template.tt"), "sample\n").unwrap();
+    fs::write(dir.join("rules.scl"), "sample\n").unwrap();
+    fs::write(dir.join("view.heex"), "sample\n").unwrap();
+    fs::write(dir.join("matrix.m"), "sample\n").unwrap();
+    fs::write(dir.join("objc.m"), "@interface Foo\n@end\n").unwrap();
+    fs::write(
+        dir.join("plc.scl"),
+        "FUNCTION_BLOCK Demo\nEND_FUNCTION_BLOCK\n",
+    )
+    .unwrap();
+
+    let out = Command::new(bin())
+        .args(["--by-file", "-f", "csv", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("LaTeX,") && stdout.contains("paper.tex"),
+        "generic .tex should default to original scc's LaTeX choice: {stdout}"
+    );
+    assert!(
+        stdout.contains("Treetop,") && stdout.contains("template.tt"),
+        "generic .tt should default to original scc's Treetop choice: {stdout}"
+    );
+    assert!(
+        stdout.contains("Scallop,") && stdout.contains("rules.scl"),
+        "generic .scl should default to original scc's Scallop choice: {stdout}"
+    );
+    assert!(
+        stdout.contains("Phoenix LiveView,") && stdout.contains("view.heex"),
+        "generic .heex should default to original scc's Phoenix LiveView choice: {stdout}"
+    );
+    assert!(
+        stdout.contains("MATLAB,") && stdout.contains("matrix.m"),
+        "generic .m should default to original scc's MATLAB choice: {stdout}"
+    );
+    assert!(
+        stdout.contains("Objective C,") && stdout.contains("objc.m"),
+        "Objective-C keywords should still select Objective C for .m files: {stdout}"
+    );
+    assert!(
+        stdout.contains("IEC61131-3,") && stdout.contains("plc.scl"),
+        "specific .scl keywords should still select the newer generated language: {stdout}"
+    );
+}
+
+#[test]
 fn c_preprocessor_lines_are_not_global_comments() {
     let dir = std::env::temp_dir().join(format!("scc-rust-c-count-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
