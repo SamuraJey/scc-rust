@@ -1,17 +1,19 @@
 use std::process::Command;
 
 #[test]
-fn exposes_help_version_and_mcp_residual() {
+fn exposes_help_version_and_rejects_non_original_mcp_flag() {
     let bin = env!("CARGO_BIN_EXE_scc");
     let help = Command::new(bin).arg("--help").output().expect("run help");
     assert!(help.status.success());
     let stdout = String::from_utf8_lossy(&help.stdout);
     assert!(stdout.contains("--format"));
-    assert!(stdout.contains("--mcp"));
+    assert!(!stdout.contains("--mcp"));
+    assert!(!stdout.contains("--locomo"));
+    assert!(!stdout.contains("--cost-comparison"));
 
     let mcp = Command::new(bin).arg("--mcp").output().expect("run mcp");
     assert!(!mcp.status.success());
-    assert!(String::from_utf8_lossy(&mcp.stderr).contains("not implemented"));
+    assert!(String::from_utf8_lossy(&mcp.stderr).contains("unknown flag: --mcp"));
 }
 
 #[test]

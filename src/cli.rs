@@ -139,46 +139,11 @@ const FLAGS: &[(&str, &str, &str)] = &[
     ("--remap-unknown", "", "remap unknown files by content"),
     ("--remap-all", "", "remap every file by content"),
     ("--currency-symbol", "", "set currency symbol"),
-    ("--locomo", "", "enable LOCOMO cost estimation"),
-    (
-        "--cost-comparison",
-        "",
-        "show COCOMO and LOCOMO estimates side by side",
-    ),
-    ("--locomo-preset", "", "LOCOMO model preset"),
-    ("--locomo-review", "", "human review minutes per line"),
-    ("--locomo-config", "", "LOCOMO power-user config"),
-    (
-        "--locomo-input-price",
-        "",
-        "LOCOMO cost per 1M input tokens",
-    ),
-    (
-        "--locomo-output-price",
-        "",
-        "LOCOMO cost per 1M output tokens",
-    ),
-    ("--locomo-tps", "", "LOCOMO output tokens per second"),
-    (
-        "--locomo-cycles",
-        "",
-        "override estimated LLM iteration cycles",
-    ),
-    (
-        "--mcp",
-        "",
-        "start as an MCP (Model Context Protocol) server over stdio",
-    ),
 ];
 
 pub fn run(mut argv: Vec<String>) -> i32 {
     argv = expand_at_file(argv);
     let args = &argv[1..];
-
-    if args.iter().any(|arg| arg == "--mcp") {
-        eprintln!("Error: --mcp server mode is not implemented by scc-rust stage one");
-        return 1;
-    }
 
     if args.iter().any(|arg| arg == "--version" || arg == "-V") {
         println!("scc version {}", VERSION);
