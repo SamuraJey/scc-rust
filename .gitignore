@@ -1,3 +1,4 @@
 /target/
+/benchmarks/manual/
 /benchmarks/results/*.json
 /benchmarks/results/*.txt
