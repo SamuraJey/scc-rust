@@ -1,3 +1,3 @@
-# scc-rust benchmarks
+# Rust rewrite benchmarks
 
-Run `scc-rust/scripts/bench-linux.sh` from the repository root. Results are written to `scc-rust/benchmarks/results/<timestamp>/` with context, hyperfine output when available, and fallback `/usr/bin/time -v` evidence when hyperfine is unavailable.
+Run `scc-rust/scripts/bench-linux.sh` from the repository root. The script builds the Go oracle and Rust candidate, captures machine/version context, and writes hyperfine output under `scc-rust/benchmarks/results/` when `hyperfine` and the local `linux/` target are available.
