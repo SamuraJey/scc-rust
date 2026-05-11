@@ -25,6 +25,8 @@ struct RunConfig {
     no_large: bool,
     large_line_count: usize,
     large_byte_count: usize,
+    include_symlinks: bool,
+    binary: bool,
 }
 
 impl Default for RunConfig {
@@ -59,6 +61,8 @@ impl Default for RunConfig {
             no_large: false,
             large_line_count: 40_000,
             large_byte_count: 1_000_000,
+            include_symlinks: false,
+            binary: false,
         }
     }
 }
@@ -105,6 +109,8 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
                 continue;
             }
             "--by-file" => cfg.by_file = true,
+            "--include-symlinks" => cfg.include_symlinks = true,
+            "--binary" => cfg.binary = true,
             "-c" | "--no-complexity" => cfg.no_complexity = true,
             "-l" | "--languages" => cfg.languages = true,
             "-i" | "--include-ext" => {
@@ -234,8 +240,18 @@ fn parse_count_as(map: &mut HashMap<String, String>, value: &str) -> Result<(), 
 }
 
 fn collect(path: &Path, config: &RunConfig, out: &mut Vec<FileStats>) -> Result<(), String> {
-    let metadata = fs::metadata(path)
+    let metadata = fs::symlink_metadata(path)
         .map_err(|_| format!("No such file or directory '{}'.", path.display()))?;
+    if metadata.file_type().is_symlink() {
+        if !config.include_symlinks {
+            return Ok(());
+        }
+        let target_metadata = fs::metadata(path)
+            .map_err(|_| format!("No such file or directory '{}'.", path.display()))?;
+        if target_metadata.is_dir() {
+            return Ok(());
+        }
+    }
     if metadata.is_dir() {
         let mut entries: Vec<PathBuf> = fs::read_dir(path)
             .map_err(|err| format!("{}: {}", path.display(), err))?
@@ -249,7 +265,7 @@ fn collect(path: &Path, config: &RunConfig, out: &mut Vec<FileStats>) -> Result<
         }
         return Ok(());
     }
-    if metadata.is_file() {
+    if metadata.is_file() || (metadata.file_type().is_symlink() && config.include_symlinks) {
         let path_text = path.to_string_lossy();
         if config
             .not_match
@@ -276,7 +292,11 @@ fn collect(path: &Path, config: &RunConfig, out: &mut Vec<FileStats>) -> Result<
         if !config.include_ext.is_empty() && !config.include_ext.contains(&ext) {
             return Ok(());
         }
-        let contents = fs::read_to_string(path).unwrap_or_default();
+        let contents = match fs::read_to_string(path) {
+            Ok(contents) => contents,
+            Err(_) if config.binary => String::new(),
+            Err(_) => return Ok(()),
+        };
         if config.no_large
             && (contents.len() > config.large_byte_count
                 || contents.lines().count() > config.large_line_count)
