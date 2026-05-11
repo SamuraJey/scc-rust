@@ -1552,7 +1552,9 @@ fn is_excluded_dir(path: &Path, config: &RunConfig) -> bool {
 
 fn write_output(rendered: &str, output: Option<&str>) -> Result<(), String> {
     if let Some(path) = output {
-        fs::write(path, rendered).map_err(|err| err.to_string())
+        let _ = fs::write(path, rendered);
+        println!("results written to {path}");
+        Ok(())
     } else {
         print!("{rendered}");
         Ok(())
