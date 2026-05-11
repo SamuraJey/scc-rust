@@ -353,6 +353,41 @@ fn tabular_output_flags_affect_wide_percent_and_footers() {
         "SLOCCount COCOMO footer should use original-shaped fields: {stdout}"
     );
 
+    let binary_size = Command::new(bin())
+        .args([
+            "--no-cocomo",
+            "--size-unit",
+            "binary",
+            "--ci",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(binary_size.status.success());
+    let stdout = String::from_utf8_lossy(&binary_size.stdout);
+    assert!(
+        stdout.contains("megabytes (BINARY)"),
+        "binary size unit should affect size footer: {stdout}"
+    );
+
+    let imaginary_size = Command::new(bin())
+        .args([
+            "--no-cocomo",
+            "--size-unit",
+            "xkcd-imaginary",
+            "--ci",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(imaginary_size.status.success());
+    let stdout = String::from_utf8_lossy(&imaginary_size.stdout);
+    assert!(
+        stdout.contains("used in quantum computing")
+            && stdout.contains("¯\\_(ツ)_/¯ megabytes (XKCD-IMAGINARY)"),
+        "xkcd imaginary size unit should match original-shaped joke output: {stdout}"
+    );
+
     let suppressed = Command::new(bin())
         .args(["--no-cocomo", "--no-size", "--ci", dir.to_str().unwrap()])
         .output()
