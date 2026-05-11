@@ -56,6 +56,43 @@ fn exclude_file_dir_not_match_and_large_filters_work() {
 }
 
 #[test]
+fn target_directory_is_not_excluded_unless_requested_or_ignored() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-target-dir-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("target")).unwrap();
+    fs::write(dir.join("main.rs"), "fn main(){}\n").unwrap();
+    fs::write(dir.join("target/build.rs"), "fn build(){}\n").unwrap();
+
+    let default = Command::new(bin())
+        .args(["-f", "csv", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(default.status.success());
+    let stdout = String::from_utf8_lossy(&default.stdout);
+    assert!(
+        stdout.contains("Rust,2,2,0,0,0"),
+        "target/ is not in original scc's default exclude-dir list: {stdout}"
+    );
+
+    let excluded = Command::new(bin())
+        .args([
+            "-f",
+            "csv",
+            "--exclude-dir",
+            "target",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(excluded.status.success());
+    let stdout = String::from_utf8_lossy(&excluded.stdout);
+    assert!(
+        stdout.contains("Rust,1,1,0,0,0"),
+        "--exclude-dir target should still suppress target/: {stdout}"
+    );
+}
+
+#[test]
 fn worker_flags_are_accepted_and_keep_output_deterministic() {
     let dir = std::env::temp_dir().join(format!("scc-rust-workers-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);

@@ -107,6 +107,55 @@ fn supports_equals_form_for_boolean_flags() {
 }
 
 #[test]
+fn debug_trace_and_verbose_flags_are_accepted() {
+    let fixture = "fixtures/simple";
+
+    let debug = Command::new(env!("CARGO_BIN_EXE_scc"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--debug", "--no-size", "--no-cocomo", fixture])
+        .output()
+        .unwrap();
+    assert!(
+        debug.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&debug.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&debug.stdout);
+    assert!(stdout.contains("DEBUG "), "stdout={stdout}");
+    assert!(stdout.contains(": Path Deny List: "), "stdout={stdout}");
+    assert!(
+        stdout.contains(": milliseconds to build formatted string: "),
+        "stdout={stdout}"
+    );
+    assert!(stdout.contains("Rust"), "stdout={stdout}");
+
+    let trace = Command::new(env!("CARGO_BIN_EXE_scc"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--trace", "--no-size", "--no-cocomo", fixture])
+        .output()
+        .unwrap();
+    assert!(trace.status.success());
+    let stdout = String::from_utf8_lossy(&trace.stdout);
+    assert!(stdout.contains("TRACE "), "stdout={stdout}");
+    assert!(
+        stdout.contains("fixtures/simple/main.rs line 1 ended with state: 1: counted as comment"),
+        "stdout={stdout}"
+    );
+    assert!(
+        stdout.contains("nanoseconds process: fixtures/simple/main.rs: "),
+        "stdout={stdout}"
+    );
+
+    let verbose = Command::new(env!("CARGO_BIN_EXE_scc"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--verbose", "--no-size", "--no-cocomo", fixture])
+        .output()
+        .unwrap();
+    assert!(verbose.status.success());
+    assert!(String::from_utf8_lossy(&verbose.stdout).contains("Rust"));
+}
+
+#[test]
 fn unknown_flag_suggests_format() {
     let out = Command::new(env!("CARGO_BIN_EXE_scc"))
         .arg("--farmat")
