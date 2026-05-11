@@ -213,6 +213,11 @@ fn ambiguous_extension_defaults_match_original_language_choices() {
     fs::write(dir.join("paper.tex"), "sample\n").unwrap();
     fs::write(dir.join("template.tt"), "sample\n").unwrap();
     fs::write(dir.join("rules.scl"), "sample\n").unwrap();
+    fs::write(
+        dir.join("integer-wrap-ignore.scl"),
+        "[{unsigned-integer-overflow,signed-integer-overflow}]\ntype:*\ntype:size_t=sanitize\n",
+    )
+    .unwrap();
     fs::write(dir.join("view.heex"), "sample\n").unwrap();
     fs::write(dir.join("matrix.m"), "sample\n").unwrap();
     fs::write(dir.join("objc.m"), "@interface Foo\n@end\n").unwrap();
@@ -243,6 +248,10 @@ fn ambiguous_extension_defaults_match_original_language_choices() {
     assert!(
         stdout.contains("Scallop,") && stdout.contains("rules.scl"),
         "generic .scl should default to original scc's Scallop choice: {stdout}"
+    );
+    assert!(
+        stdout.contains("Scallop,") && stdout.contains("integer-wrap-ignore.scl"),
+        "low-confidence IEC-ish .scl should stay Scallop like original scc: {stdout}"
     );
     assert!(
         stdout.contains("Phoenix LiveView,") && stdout.contains("view.heex"),

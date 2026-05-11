@@ -572,6 +572,27 @@ fn ignore_files_filter_paths_and_disable_flags_restore_each_source() {
 }
 
 #[test]
+fn anchored_directory_wildcard_gitignore_keeps_root_files() {
+    let dir =
+        std::env::temp_dir().join(format!("scc-rust-root-dir-wildcard-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("generated")).unwrap();
+    fs::write(dir.join(".gitignore"), "/*/\n").unwrap();
+    fs::write(dir.join("root.rs"), "fn root() {}\n").unwrap();
+    fs::write(dir.join("generated").join("hidden.rs"), "fn hidden() {}\n").unwrap();
+
+    let stdout = by_file_csv(&dir, &[]);
+    assert!(
+        stdout.contains("root.rs"),
+        "directory-only wildcard should not ignore root files: {stdout}"
+    );
+    assert!(
+        !stdout.contains("generated/hidden.rs"),
+        "directory-only wildcard should still ignore child directories: {stdout}"
+    );
+}
+
+#[test]
 fn gitignore_character_classes_and_escapes_match_original() {
     let dir = std::env::temp_dir().join(format!("scc-rust-gitignore-esc-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);

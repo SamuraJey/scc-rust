@@ -260,8 +260,9 @@ fn choose_language(
             }
             scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
             let (best_score, _, best_idx) = scored[0];
-            if best_score == 0 {
-                if let Some(default_idx) = default_ambiguous_language(filename, many) {
+            if let Some(default_idx) = default_ambiguous_language(filename, many) {
+                let required_score = ambiguous_language_override_score(filename);
+                if best_score < required_score {
                     return Some(&LANGUAGES[default_idx]);
                 }
             }
@@ -272,6 +273,13 @@ fn choose_language(
             }
             Some(&LANGUAGES[best_idx])
         }
+    }
+}
+
+fn ambiguous_language_override_score(filename: &str) -> usize {
+    match file_extension(filename).as_str() {
+        "scl" => 3,
+        _ => 1,
     }
 }
 

@@ -1211,14 +1211,17 @@ fn directory_rule_matches(rule: &IgnoreRule, relative: &str, is_dir: bool) -> bo
                     .is_some_and(|suffix| suffix.starts_with('/'));
         }
         let mut end = relative.len();
+        if is_dir && pattern_matches(rule, &relative[..end]) {
+            return true;
+        }
         loop {
-            if pattern_matches(rule, &relative[..end]) {
-                return true;
-            }
             let Some(next_end) = relative[..end].rfind('/') else {
                 return false;
             };
             end = next_end;
+            if pattern_matches(rule, &relative[..end]) {
+                return true;
+            }
         }
     }
 
