@@ -1,26 +1,23 @@
-pub mod csv;
-pub mod html;
-pub mod json;
-pub mod openmetrics;
-pub mod sql;
-pub mod tabular;
-pub mod yaml;
+use std::collections::BTreeMap;
 
-use crate::{config::Config, error::CliError, model::FileSummary};
+use crate::model::FileStats;
 
-pub fn render(files: &[FileSummary], config: &Config) -> Result<String, CliError> {
-    match config.format.to_ascii_lowercase().as_str() {
-        "tabular" => Ok(tabular::render(files, config.by_file)),
-        "wide" => Ok(tabular::render(files, config.by_file)),
-        "json" | "json2" => Ok(json::render(files)),
-        "csv" | "csv-stream" => Ok(csv::render(files)),
-        "cloc-yaml" | "cloc-yml" => Ok(yaml::render(files)),
-        "html" | "html-table" => Ok(html::render(files)),
-        "sql" | "sql-insert" => Ok(sql::render(files)),
-        "openmetrics" => Ok(openmetrics::render(files)),
-        other => Err(CliError::stderr(format!(
-            "Error: invalid output format: {}\n",
-            other
-        ))),
+pub fn print_tabular(files: &[FileStats]) {
+    let mut totals: BTreeMap<&str, (usize, usize, usize, usize, usize)> = BTreeMap::new();
+    for file in files {
+        let entry = totals.entry(&file.language).or_insert((0, 0, 0, 0, 0));
+        entry.0 += 1;
+        entry.1 += file.lines;
+        entry.2 += file.blanks;
+        entry.3 += file.comments;
+        entry.4 += file.code;
+    }
+    println!("Language                 Files     Lines     Blanks   Comments Code");
+    println!("---------------------------------------------------------------");
+    for (language, (files, lines, blanks, comments, code)) in totals {
+        println!(
+            "{:<24} {:>5} {:>9} {:>8} {:>8} {:>8}",
+            language, files, lines, blanks, comments, code
+        );
     }
 }

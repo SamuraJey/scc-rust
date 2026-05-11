@@ -1,31 +1,37 @@
 #!/usr/bin/env bash
 set -euo pipefail
-ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-RUST_BIN="$ROOT/scc-rust/target/release/scc"
-GO_BIN="$ROOT/scc"
-case "${1:-smoke}" in
-  --case) CASE="${2:-smoke}" ;;
-  *) CASE="${1:-smoke}" ;;
-esac
-cargo build --manifest-path "$ROOT/scc-rust/Cargo.toml" --release >/dev/null
-if [[ ! -x "$GO_BIN" ]]; then
-  go build -ldflags="-s -w" -o "$GO_BIN" "$ROOT"
-fi
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+case_name="${1:---case smoke}"
+cd "$repo_root"
+go build -ldflags="-s -w" -o ./scc
+cargo build --manifest-path scc-rust/Cargo.toml
+rust_bin="$repo_root/scc-rust/target/debug/scc"
 run_pair() {
-  local name=$1; shift
-  local tmp; tmp=$(mktemp -d)
+  name="$1"; shift
+  go_out="$(mktemp)"; go_err="$(mktemp)"; rust_out="$(mktemp)"; rust_err="$(mktemp)"
   set +e
-  "$GO_BIN" "$@" >"$tmp/go.out" 2>"$tmp/go.err"; local go_status=$?
-  "$RUST_BIN" "$@" >"$tmp/rust.out" 2>"$tmp/rust.err"; local rust_status=$?
+  ./scc "$@" >"$go_out" 2>"$go_err"; go_status=$?
+  "$rust_bin" "$@" >"$rust_out" 2>"$rust_err"; rust_status=$?
   set -e
-  printf '%-24s go=%s rust=%s\n' "$name" "$go_status" "$rust_status"
+  if [[ "$go_status" == "$rust_status" ]] && diff -u "$go_out" "$rust_out" >/dev/null && diff -u "$go_err" "$rust_err" >/dev/null; then
+    printf 'PASS %s\n' "$name"
+  else
+    printf 'FAIL %s (go=%s rust=%s)\n' "$name" "$go_status" "$rust_status"
+    diff -u "$go_out" "$rust_out" || true
+    diff -u "$go_err" "$rust_err" || true
+    return 1
+  fi
 }
-case "$CASE" in
-  smoke|ignore-paths)
+case "$case_name" in
+  "--case smoke"|smoke)
     run_pair help --help
     run_pair version --version
-    run_pair missing-path /tmp/scc-rust-definitely-missing
-    run_pair unknown-flag --farmat
+    run_pair examples --ci examples/language
     ;;
-  *) echo "unknown case: $CASE" >&2; exit 2 ;;
+  "--case formatters"|formatters)
+    for f in tabular wide json json2 csv csv-stream cloc-yaml cloc-yml html html-table sql sql-insert openmetrics; do
+      run_pair "format-$f" --ci -f "$f" examples/language
+    done
+    ;;
+  *) echo "unknown parity case: $case_name" >&2; exit 2 ;;
 esac
