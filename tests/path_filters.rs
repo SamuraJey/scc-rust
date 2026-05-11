@@ -148,6 +148,43 @@ fn count_ignore_matches_original_default_and_opt_in() {
     assert!(csv_has_language(&stdout, "ignore"), "stdout={stdout}");
 }
 
+#[test]
+fn gitmodules_paths_are_ignored_unless_disabled() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-gitmodules-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("vendor/lib")).unwrap();
+    fs::create_dir_all(dir.join("app")).unwrap();
+    fs::write(
+        dir.join(".gitmodules"),
+        "[submodule \"lib\"]\n\tpath = vendor/lib\n\turl = https://example.invalid/lib.git\n",
+    )
+    .unwrap();
+    fs::write(dir.join("vendor/lib/lib.rs"), "fn vendored() {}\n").unwrap();
+    fs::write(dir.join("app/main.rs"), "fn main() {}\n").unwrap();
+
+    let default = Command::new(bin())
+        .args(["-f", "csv", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(default.status.success());
+    let stdout = String::from_utf8_lossy(&default.stdout);
+    assert!(
+        stdout.contains("Rust,1,1,0,0,0"),
+        ".gitmodules path should suppress vendored file by default: {stdout}"
+    );
+
+    let disabled = Command::new(bin())
+        .args(["-f", "csv", "--no-gitmodule", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(disabled.status.success());
+    let stdout = String::from_utf8_lossy(&disabled.stdout);
+    assert!(
+        stdout.contains("Rust,2,2,0,0,0"),
+        "--no-gitmodule should restore submodule files like original scc: {stdout}"
+    );
+}
+
 fn csv_has_language(stdout: &str, language: &str) -> bool {
     stdout
         .lines()
