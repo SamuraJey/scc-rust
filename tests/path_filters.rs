@@ -268,6 +268,91 @@ fn tabular_output_flags_affect_wide_percent_and_footers() {
         "--ci should use ASCII horizontal borders: {stdout}"
     );
 
+    let cost_flags = Command::new(bin())
+        .args([
+            "--avg-wage",
+            "120000",
+            "--overhead",
+            "1.5",
+            "--currency-symbol",
+            "EUR",
+            "--ci",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(cost_flags.status.success());
+    let stdout = String::from_utf8_lossy(&cost_flags.stdout);
+    assert!(
+        stdout.contains("Estimated Cost to Develop (organic) EUR"),
+        "COCOMO value flags should affect tabular output: {stdout}"
+    );
+
+    let project_type = Command::new(bin())
+        .args([
+            "--eaf",
+            "2",
+            "--cocomo-project-type",
+            "embedded",
+            "--ci",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(project_type.status.success());
+    let stdout = String::from_utf8_lossy(&project_type.stdout);
+    assert!(
+        stdout.contains("Estimated Cost to Develop (embedded)")
+            && stdout.contains("Estimated Schedule Effort (embedded)")
+            && stdout.contains("Estimated People Required (embedded)"),
+        "project type should be reflected in COCOMO footer: {stdout}"
+    );
+
+    let custom_project = Command::new(bin())
+        .args([
+            "--cocomo-project-type",
+            "custom,1,1,1,1",
+            "--ci",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(custom_project.status.success());
+    let stdout = String::from_utf8_lossy(&custom_project.stdout);
+    assert!(
+        stdout.contains("Estimated Cost to Develop (custom,1,1,1,1)"),
+        "valid custom project types should keep their label: {stdout}"
+    );
+
+    let fallback_project = Command::new(bin())
+        .args([
+            "--cocomo-project-type",
+            "doesnotexist",
+            "--ci",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(fallback_project.status.success());
+    let stdout = String::from_utf8_lossy(&fallback_project.stdout);
+    assert!(
+        stdout.contains("Estimated Cost to Develop (organic)"),
+        "invalid project types should fall back to organic like original scc: {stdout}"
+    );
+
+    let sloccount = Command::new(bin())
+        .args(["--sloccount-format", "--ci", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(sloccount.status.success());
+    let stdout = String::from_utf8_lossy(&sloccount.stdout);
+    assert!(
+        stdout.contains("Total Physical Source Lines of Code (SLOC)")
+            && stdout.contains("Development Effort Estimate, Person-Years")
+            && stdout.contains("average salary = $56286/year, overhead = 2.40"),
+        "SLOCCount COCOMO footer should use original-shaped fields: {stdout}"
+    );
+
     let suppressed = Command::new(bin())
         .args(["--no-cocomo", "--no-size", "--ci", dir.to_str().unwrap()])
         .output()

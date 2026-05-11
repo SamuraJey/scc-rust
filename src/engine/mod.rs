@@ -18,6 +18,12 @@ struct RunConfig {
     character: bool,
     percent: bool,
     no_cocomo: bool,
+    sloccount_format: bool,
+    avg_wage: i64,
+    overhead: f64,
+    eaf: f64,
+    cocomo_project_type: String,
+    currency_symbol: String,
     no_size: bool,
     no_hborder: bool,
     ci: bool,
@@ -94,6 +100,12 @@ impl Default for RunConfig {
             character: false,
             percent: false,
             no_cocomo: false,
+            sloccount_format: false,
+            avg_wage: 56_286,
+            overhead: 2.4,
+            eaf: 1.0,
+            cocomo_project_type: "organic".to_string(),
+            currency_symbol: "$".to_string(),
             no_size: false,
             no_hborder: false,
             ci: false,
@@ -220,6 +232,32 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             "--ci" => cfg.ci = true,
             "-w" | "--wide" => cfg.format = "wide".to_string(),
             "--no-cocomo" => cfg.no_cocomo = true,
+            "--sloccount-format" => cfg.sloccount_format = true,
+            "--avg-wage" => {
+                cfg.avg_wage = parse_i64(args, i, arg)?;
+                i += 2;
+                continue;
+            }
+            "--overhead" => {
+                cfg.overhead = parse_f64(args, i, arg)?;
+                i += 2;
+                continue;
+            }
+            "--eaf" => {
+                cfg.eaf = parse_f64(args, i, arg)?;
+                i += 2;
+                continue;
+            }
+            "--cocomo-project-type" => {
+                cfg.cocomo_project_type = need_value(args, i, arg)?;
+                i += 2;
+                continue;
+            }
+            "--currency-symbol" => {
+                cfg.currency_symbol = need_value(args, i, arg)?;
+                i += 2;
+                continue;
+            }
             "--no-size" => cfg.no_size = true,
             "--no-hborder" => cfg.no_hborder = true,
             "--include-symlinks" => cfg.include_symlinks = true,
@@ -347,13 +385,7 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
                 i += 2;
                 continue;
             }
-            "--file-gc-count"
-            | "--avg-wage"
-            | "--overhead"
-            | "--eaf"
-            | "--cocomo-project-type"
-            | "--size-unit"
-            | "--currency-symbol" => {
+            "--file-gc-count" | "--size-unit" => {
                 let _ = need_value(args, i, arg)?;
                 i += 2;
                 continue;
@@ -387,6 +419,18 @@ fn parse_positive_usize(args: &[String], index: usize, flag: &str) -> Result<usi
         return Err(format!("invalid value for {flag}: must be greater than 0"));
     }
     Ok(parsed)
+}
+
+fn parse_i64(args: &[String], index: usize, flag: &str) -> Result<i64, String> {
+    need_value(args, index, flag)?
+        .parse::<i64>()
+        .map_err(|_| format!("invalid value for {flag}"))
+}
+
+fn parse_f64(args: &[String], index: usize, flag: &str) -> Result<f64, String> {
+    need_value(args, index, flag)?
+        .parse::<f64>()
+        .map_err(|_| format!("invalid value for {flag}"))
 }
 
 fn extend_ext_set(set: &mut HashSet<String>, value: &str) {
@@ -1169,6 +1213,12 @@ fn render_options(config: &RunConfig) -> format::RenderOptions {
         character: config.character,
         percent: config.percent,
         no_cocomo: config.no_cocomo,
+        sloccount_format: config.sloccount_format,
+        avg_wage: config.avg_wage,
+        overhead: config.overhead,
+        eaf: config.eaf,
+        cocomo_project_type: config.cocomo_project_type.clone(),
+        currency_symbol: config.currency_symbol.clone(),
         no_size: config.no_size,
         no_hborder: config.no_hborder,
         ci: config.ci,
