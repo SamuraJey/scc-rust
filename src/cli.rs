@@ -175,6 +175,42 @@ const VALUE_FLAGS: &[&str] = &[
     "--sql-project",
 ];
 
+const BOOL_FLAGS: &[&str] = &[
+    "--binary",
+    "--by-file",
+    "--character",
+    "--ci",
+    "--count-ignore",
+    "--debug",
+    "--dryness",
+    "--gen",
+    "--help",
+    "--include-symlinks",
+    "--languages",
+    "--min",
+    "--min-gen",
+    "--no-cocomo",
+    "--no-complexity",
+    "--no-duplicates",
+    "--no-gen",
+    "--no-gitignore",
+    "--no-gitmodule",
+    "--no-hborder",
+    "--no-ignore",
+    "--no-large",
+    "--no-min",
+    "--no-min-gen",
+    "--no-scc-ignore",
+    "--no-size",
+    "--percent",
+    "--sloccount-format",
+    "--trace",
+    "--uloc",
+    "--verbose",
+    "--version",
+    "--wide",
+];
+
 pub fn run(mut argv: Vec<String>) -> i32 {
     argv = expand_at_file(argv);
     argv = normalize_equals_flags(argv);
@@ -220,6 +256,14 @@ fn normalize_equals_flags(argv: Vec<String>) -> Vec<String> {
                 if VALUE_FLAGS.contains(&flag) {
                     normalized.push(flag.to_string());
                     normalized.push(value.to_string());
+                    continue;
+                }
+                if BOOL_FLAGS.contains(&flag) {
+                    match value.to_ascii_lowercase().as_str() {
+                        "true" => normalized.push(flag.to_string()),
+                        "false" => {}
+                        _ => normalized.push(arg),
+                    }
                     continue;
                 }
             }
