@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -14,6 +15,10 @@ struct RunConfig {
     no_complexity: bool,
     output: Option<String>,
     format_multi: Option<String>,
+    languages: bool,
+    include_ext: HashSet<String>,
+    exclude_ext: HashSet<String>,
+    count_as: HashMap<String, String>,
 }
 
 impl Default for RunConfig {
@@ -25,12 +30,20 @@ impl Default for RunConfig {
             no_complexity: false,
             output: None,
             format_multi: None,
+            languages: false,
+            include_ext: HashSet::new(),
+            exclude_ext: HashSet::new(),
+            count_as: HashMap::new(),
         }
     }
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
     let config = parse_config(args)?;
+    if config.languages {
+        print!("{}", language::render_languages());
+        return Ok(());
+    }
     let mut stats = Vec::new();
     for path in &config.paths {
         collect(Path::new(path), &config, &mut stats)?;
@@ -130,6 +143,28 @@ fn need_value(args: &[String], index: usize, flag: &str) -> Result<String, Strin
         .ok_or_else(|| format!("flag needs an argument: {flag}"))
 }
 
+fn extend_ext_set(set: &mut HashSet<String>, value: &str) {
+    set.extend(
+        value
+            .split(',')
+            .map(|item| item.trim().trim_start_matches('.').to_ascii_lowercase())
+            .filter(|item| !item.is_empty()),
+    );
+}
+
+fn parse_count_as(map: &mut HashMap<String, String>, value: &str) -> Result<(), String> {
+    for item in value.split(',').filter(|item| !item.trim().is_empty()) {
+        let (ext, lang) = item
+            .split_once(':')
+            .ok_or_else(|| format!("invalid count-as mapping: {item}"))?;
+        map.insert(
+            ext.trim().trim_start_matches('.').to_ascii_lowercase(),
+            lang.trim().trim_matches('"').to_string(),
+        );
+    }
+    Ok(())
+}
+
 fn collect(path: &Path, config: &RunConfig, out: &mut Vec<FileStats>) -> Result<(), String> {
     let metadata = fs::metadata(path)
         .map_err(|_| format!("No such file or directory '{}'.", path.display()))?;
@@ -147,8 +182,23 @@ fn collect(path: &Path, config: &RunConfig, out: &mut Vec<FileStats>) -> Result<
         return Ok(());
     }
     if metadata.is_file() {
+        let ext = path
+            .extension()
+            .and_then(|x| x.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if config.exclude_ext.contains(&ext) {
+            return Ok(());
+        }
+        if !config.include_ext.is_empty() && !config.include_ext.contains(&ext) {
+            return Ok(());
+        }
         let contents = fs::read_to_string(path).unwrap_or_default();
-        let lang = language::detect(path).to_string();
+        let lang = config
+            .count_as
+            .get(&ext)
+            .cloned()
+            .unwrap_or_else(|| language::detect(path).to_string());
         if lang != "Unknown" {
             out.push(count::count_text(
                 path.display().to_string(),
