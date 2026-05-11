@@ -36,7 +36,7 @@ struct Total {
     minified: usize,
 }
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct RenderOptions {
     pub by_file: bool,
     pub character: bool,
@@ -45,6 +45,7 @@ pub struct RenderOptions {
     pub no_size: bool,
     pub no_hborder: bool,
     pub ci: bool,
+    pub sql_project: Option<String>,
 }
 
 pub fn render(
@@ -62,8 +63,18 @@ pub fn render(
         "cloc-yaml" | "cloc-yml" => Ok(render_yaml(files, sort_by)),
         "html" => Ok(render_html(files, options.by_file, sort_by, false)),
         "html-table" => Ok(render_html(files, options.by_file, sort_by, true)),
-        "sql" => Ok(render_sql(files, sort_by, true)),
-        "sql-insert" => Ok(render_sql(files, sort_by, false)),
+        "sql" => Ok(render_sql(
+            files,
+            sort_by,
+            true,
+            options.sql_project.as_deref(),
+        )),
+        "sql-insert" => Ok(render_sql(
+            files,
+            sort_by,
+            false,
+            options.sql_project.as_deref(),
+        )),
         "openmetrics" => Ok(render_openmetrics(files, options.by_file, sort_by)),
         other => Err(format!("invalid format: {other}")),
     }
@@ -108,7 +119,7 @@ fn render_tabular(
     let mut s = String::with_capacity(files.len().saturating_mul(96) + totals.len() * 192 + 512);
     let sorted_by_file = options.by_file.then(|| sorted_files(files, sort_by));
 
-    push_border(&mut s, width, options);
+    push_border(&mut s, width, &options);
     if wide {
         s.push_str(
             "Language                              Files     Lines   Blanks  Comments     Code Complexity Complexity/Lines\n",
@@ -118,7 +129,7 @@ fn render_tabular(
             "Language                 Files     Lines   Blanks  Comments     Code Complexity\n",
         );
     }
-    push_border(&mut s, width, options);
+    push_border(&mut s, width, &options);
 
     for t in &totals {
         push_total_row(&mut s, t, wide);
@@ -129,7 +140,7 @@ fn render_tabular(
             push_character_row(&mut s, t.max_line_length, mean_line_length_total(t));
         }
         if options.by_file {
-            push_border(&mut s, width, options);
+            push_border(&mut s, width, &options);
             let Some(sorted_files) = &sorted_by_file else {
                 continue;
             };
@@ -146,18 +157,18 @@ fn render_tabular(
         }
     }
 
-    push_border(&mut s, width, options);
+    push_border(&mut s, width, &options);
     let mut total = grand;
     total.language = "Total".to_string();
     push_total_row(&mut s, &total, wide);
-    push_border(&mut s, width, options);
+    push_border(&mut s, width, &options);
     if !options.no_cocomo {
         push_cocomo(&mut s, total.code);
     }
     if !options.no_size {
         push_size(&mut s, total.bytes);
     }
-    push_border(&mut s, width, options);
+    push_border(&mut s, width, &options);
     s
 }
 
@@ -243,7 +254,7 @@ fn push_character_row(s: &mut String, max: usize, mean: usize) {
     s.push_str(&format!("MaxLine / MeanLine {:>6} {:>11}\n", max, mean));
 }
 
-fn push_border(s: &mut String, width: usize, options: RenderOptions) {
+fn push_border(s: &mut String, width: usize, options: &RenderOptions) {
     if options.no_hborder {
         return;
     }
@@ -519,10 +530,17 @@ fn push_html_file_row(s: &mut String, f: &FileStats) {
     ));
 }
 
-fn render_sql(files: &[FileStats], sort_by: &str, include_schema: bool) -> String {
+fn render_sql(
+    files: &[FileStats],
+    sort_by: &str,
+    include_schema: bool,
+    project_override: Option<&str>,
+) -> String {
     let totals = totals(files, sort_by);
     let grand = grand_total(&totals);
-    let project = sql_project(files);
+    let project = project_override
+        .map(str::to_string)
+        .unwrap_or_else(|| sql_project(files));
     let (cost, schedule, people) = cocomo_estimates(grand.code);
     let mut s = String::new();
     if include_schema {
