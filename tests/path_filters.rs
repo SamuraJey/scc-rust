@@ -188,6 +188,10 @@ fn sort_flag_orders_summary_and_by_file_output() {
         .unwrap();
     assert!(by_file.status.success());
     let stdout = String::from_utf8_lossy(&by_file.stdout);
+    assert_eq!(
+        stdout.lines().next(),
+        Some("Language,Provider,Filename,Lines,Code,Comments,Blanks,Complexity,Bytes,ULOC")
+    );
     assert!(
         first_csv_data_line(&stdout).is_some_and(|line| line.contains("large.go")),
         "stdout={stdout}"
