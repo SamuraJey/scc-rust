@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::env;
 use std::fmt::Write as _;
 
 use crate::model::FileStats;
@@ -287,6 +288,7 @@ fn push_border(s: &mut String, width: usize, options: &RenderOptions) {
 fn push_cocomo(s: &mut String, code: usize, options: &RenderOptions) {
     let model = cocomo_model(&options.cocomo_project_type);
     let estimates = cocomo_estimates_with_model(code, options, &model);
+    let lang = env::var("LANG").unwrap_or_default();
     if options.sloccount_format {
         s.push_str(&format!(
             "Total Physical Source Lines of Code (SLOC)                     = {code}\n"
@@ -326,15 +328,19 @@ fn push_cocomo(s: &mut String, code: usize, options: &RenderOptions) {
 
     s.push_str(&format!(
         "Estimated Cost to Develop ({}) {}{}\n",
-        model.label, options.currency_symbol, estimates.cost as i64
+        model.label,
+        options.currency_symbol,
+        localized_i64(estimates.cost as i64, &lang)
     ));
     s.push_str(&format!(
-        "Estimated Schedule Effort ({}) {:.2} months\n",
-        model.label, estimates.schedule
+        "Estimated Schedule Effort ({}) {} months\n",
+        model.label,
+        localized_fixed2(estimates.schedule, &lang)
     ));
     s.push_str(&format!(
-        "Estimated People Required ({}) {:.2}\n",
-        model.label, estimates.people
+        "Estimated People Required ({}) {}\n",
+        model.label,
+        localized_fixed2(estimates.people, &lang)
     ));
 }
 
@@ -1064,6 +1070,38 @@ fn json_float(value: f64) -> String {
         "0".to_string()
     }
 }
+
+fn localized_i64(value: i64, lang: &str) -> String {
+    if !uses_grouping_decimal_comma(lang) {
+        return value.to_string();
+    }
+    let sign = if value < 0 { "-" } else { "" };
+    let digits = value.unsigned_abs().to_string();
+    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, ch) in digits.chars().rev().enumerate() {
+        if index > 0 && index % 3 == 0 {
+            grouped.push('\u{00a0}');
+        }
+        grouped.push(ch);
+    }
+    format!("{sign}{}", grouped.chars().rev().collect::<String>())
+}
+
+fn localized_fixed2(value: f64, lang: &str) -> String {
+    let value = format!("{value:.2}");
+    if uses_grouping_decimal_comma(lang) {
+        value.replace('.', ",")
+    } else {
+        value
+    }
+}
+
+fn uses_grouping_decimal_comma(lang: &str) -> bool {
+    matches!(
+        lang.split(['.', '_', '-']).next().unwrap_or_default(),
+        "ru" | "be" | "uk"
+    )
+}
 fn esc(s: &str) -> String {
     s.replace('\\', "\\\\")
         .replace('"', "\\\"")
@@ -1100,5 +1138,13 @@ mod tests {
         assert_eq!(json_float(estimates.cost), "603264.9578102321");
         assert_eq!(json_float(estimates.schedule), "11.35029460732855");
         assert_eq!(json_float(estimates.people), "4.721901032234935");
+    }
+
+    #[test]
+    fn cocomo_human_output_uses_original_lang_locale_shape() {
+        assert_eq!(localized_i64(603_264, "ru_RU.UTF-8"), "603\u{00a0}264");
+        assert_eq!(localized_fixed2(11.350_294, "ru_RU.UTF-8"), "11,35");
+        assert_eq!(localized_i64(603_264, "C.UTF-8"), "603264");
+        assert_eq!(localized_fixed2(11.350_294, "C.UTF-8"), "11.35");
     }
 }
