@@ -288,6 +288,93 @@ fn tabular_output_flags_affect_wide_percent_and_footers() {
     );
 }
 
+#[test]
+fn ignore_files_filter_paths_and_disable_flags_restore_each_source() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-ignore-rules-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("ignored")).unwrap();
+    fs::create_dir_all(dir.join("build")).unwrap();
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join(".gitignore"), "ignored/\n/root.rs\n").unwrap();
+    fs::write(dir.join(".ignore"), "build/\n").unwrap();
+    fs::write(dir.join(".sccignore"), "src/hidden.rs\n").unwrap();
+    fs::write(dir.join("root.rs"), "fn root() {}\n").unwrap();
+    fs::write(dir.join("ignored").join("a.rs"), "fn ignored() {}\n").unwrap();
+    fs::write(dir.join("build").join("b.rs"), "fn build() {}\n").unwrap();
+    fs::write(dir.join("src").join("hidden.rs"), "fn hidden() {}\n").unwrap();
+    fs::write(dir.join("src").join("keep.rs"), "fn keep() {}\n").unwrap();
+
+    let default = by_file_csv(&dir, &[]);
+    assert!(default.contains("src/keep.rs"), "stdout={default}");
+    assert!(!default.contains("root.rs"), "stdout={default}");
+    assert!(!default.contains("ignored/a.rs"), "stdout={default}");
+    assert!(!default.contains("build/b.rs"), "stdout={default}");
+    assert!(!default.contains("src/hidden.rs"), "stdout={default}");
+
+    let no_gitignore = by_file_csv(&dir, &["--no-gitignore"]);
+    assert!(no_gitignore.contains("root.rs"), "stdout={no_gitignore}");
+    assert!(
+        no_gitignore.contains("ignored/a.rs"),
+        "stdout={no_gitignore}"
+    );
+    assert!(
+        !no_gitignore.contains("build/b.rs"),
+        "stdout={no_gitignore}"
+    );
+    assert!(
+        !no_gitignore.contains("src/hidden.rs"),
+        "stdout={no_gitignore}"
+    );
+
+    let no_ignore = by_file_csv(&dir, &["--no-ignore"]);
+    assert!(no_ignore.contains("build/b.rs"), "stdout={no_ignore}");
+    assert!(!no_ignore.contains("root.rs"), "stdout={no_ignore}");
+    assert!(!no_ignore.contains("ignored/a.rs"), "stdout={no_ignore}");
+    assert!(!no_ignore.contains("src/hidden.rs"), "stdout={no_ignore}");
+
+    let no_scc_ignore = by_file_csv(&dir, &["--no-scc-ignore"]);
+    assert!(
+        no_scc_ignore.contains("src/hidden.rs"),
+        "stdout={no_scc_ignore}"
+    );
+    assert!(!no_scc_ignore.contains("root.rs"), "stdout={no_scc_ignore}");
+    assert!(
+        !no_scc_ignore.contains("ignored/a.rs"),
+        "stdout={no_scc_ignore}"
+    );
+    assert!(
+        !no_scc_ignore.contains("build/b.rs"),
+        "stdout={no_scc_ignore}"
+    );
+}
+
+#[test]
+fn ignore_negation_reincludes_later_matching_paths() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-ignore-negation-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(".gitignore"), "*.rs\n!keep.rs\n").unwrap();
+    fs::write(dir.join("drop.rs"), "fn drop() {}\n").unwrap();
+    fs::write(dir.join("keep.rs"), "fn keep() {}\n").unwrap();
+
+    let stdout = by_file_csv(&dir, &[]);
+    assert!(stdout.contains("keep.rs"), "stdout={stdout}");
+    assert!(!stdout.contains("drop.rs"), "stdout={stdout}");
+}
+
+fn by_file_csv(dir: &std::path::Path, extra_args: &[&str]) -> String {
+    let mut args = vec!["--by-file", "-f", "csv"];
+    args.extend_from_slice(extra_args);
+    args.push(dir.to_str().unwrap());
+    let output = Command::new(bin()).args(args).output().unwrap();
+    assert!(
+        output.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
 fn first_csv_language(stdout: &str) -> Option<&str> {
     stdout
         .lines()
