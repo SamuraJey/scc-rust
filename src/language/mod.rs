@@ -27,7 +27,7 @@ pub fn detect(path: &Path) -> &'static str {
 pub fn detect_extension(ext: &str) -> Option<&'static str> {
     LANGUAGES
         .iter()
-        .find(|(_, extensions)| extensions.iter().any(|candidate| *candidate == ext))
+        .find(|(_, extensions)| extensions.contains(&ext))
         .map(|(name, _)| *name)
 }
 
