@@ -436,7 +436,7 @@ fn scan_line(
             } else {
                 scan.code = true;
             }
-            i += quote.start.len();
+            i += quote_start_advance(quote);
             if quote.end == "\n" {
                 i = line.len();
             } else if let Some(end_offset) = find_quote_end(&line[i..], quote) {
@@ -534,6 +534,14 @@ fn is_escaped_quote_start(text: &str, offset: usize, quote: Quote) -> bool {
         )
 }
 
+fn quote_start_advance(quote: Quote) -> usize {
+    if quote.ignore_escape || quote.doc_string {
+        quote.start.len()
+    } else {
+        quote.start.chars().next().map(char::len_utf8).unwrap_or(1)
+    }
+}
+
 fn find_quote_end(text: &str, quote: Quote) -> Option<usize> {
     let mut offset = 0usize;
     while offset < text.len() {
@@ -575,11 +583,7 @@ fn complexity(line: &str, language: &Language) -> usize {
         _ => {}
     }
 
-    let base = language
-        .complexity_checks
-        .iter()
-        .map(|needle| count_prefix_boundary_occurrences(line, needle))
-        .sum::<usize>();
+    let base = count_prefix_boundary_matches_once_per_offset(line, language.complexity_checks);
     let postfix = language
         .complexity_checks_postfix
         .iter()
@@ -670,19 +674,49 @@ fn count_occurrences(text: &str, needle: &str) -> usize {
     text.match_indices(needle).count()
 }
 
-fn count_prefix_boundary_occurrences(text: &str, needle: &str) -> usize {
-    if needle.is_empty() {
+fn count_prefix_boundary_matches_once_per_offset(text: &str, needles: &[&str]) -> usize {
+    if needles.is_empty() {
         return 0;
     }
-    text.match_indices(needle)
-        .filter(|(index, _)| {
-            *index == 0
-                || text
-                    .as_bytes()
+    let bytes = text.as_bytes();
+    (0..bytes.len())
+        .filter(|index| {
+            (*index == 0
+                || bytes
                     .get(index - 1)
-                    .is_some_and(u8::is_ascii_whitespace)
+                    .is_some_and(|byte| is_original_whitespace_byte(*byte)))
+                && go_trie_style_match_at(bytes, *index, needles)
         })
         .count()
+}
+
+fn go_trie_style_match_at(text: &[u8], offset: usize, needles: &[&str]) -> bool {
+    let mut depth = 0usize;
+    let mut terminal = false;
+    loop {
+        let Some(current) = text.get(offset + depth).copied() else {
+            return terminal;
+        };
+        let prefix = &text[offset..offset + depth];
+        let mut has_child = false;
+        let mut next_terminal = false;
+        for needle in needles.iter().filter(|needle| !needle.is_empty()) {
+            let needle = needle.as_bytes();
+            if needle.len() > depth && needle[..depth] == *prefix && needle[depth] == current {
+                has_child = true;
+                next_terminal |= needle.len() == depth + 1;
+            }
+        }
+        if !has_child {
+            return terminal;
+        }
+        terminal = next_terminal;
+        depth += 1;
+    }
+}
+
+fn is_original_whitespace_byte(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | b'\r')
 }
 
 #[cfg(test)]
@@ -879,6 +913,80 @@ mod tests {
         assert_eq!(stats.lines, 3);
         assert_eq!(stats.code, 2);
         assert_eq!(stats.blanks, 1);
+    }
+
+    #[test]
+    fn overlapping_complexity_markers_count_once_per_offset() {
+        let sieve = language::language_by_name("Sieve").unwrap();
+        let sieve_stats = count_text(
+            "x.sieve".to_string(),
+            "Sieve".to_string(),
+            Some(sieve),
+            "if allof(\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(sieve_stats.complexity, 2);
+
+        let algol = language::language_by_name("Algol 68").unwrap();
+        let algol_stats = count_text(
+            "x.a68".to_string(),
+            "Algol 68".to_string(),
+            Some(algol),
+            "IF l IS NOT NIL THEN NIL\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(algol_stats.complexity, 2);
+
+        let algol_short_prefix_stats = count_text(
+            "x.a68".to_string(),
+            "Algol 68".to_string(),
+            Some(algol),
+            "IF l IS NIL THEN NIL\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(algol_short_prefix_stats.complexity, 1);
+
+        let terraform = language::language_by_name("Terraform").unwrap();
+        let terraform_stats = count_text(
+            "x.tf".to_string(),
+            "Terraform".to_string(),
+            Some(terraform),
+            "for_each = toset(local.map)\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(terraform_stats.complexity, 1);
+    }
+
+    #[test]
+    fn non_literal_multibyte_quote_starts_advance_like_original() {
+        let lang = language::language_by_name("Vala").unwrap();
+        let stats = count_text(
+            "x.vala".to_string(),
+            "Vala".to_string(),
+            Some(lang),
+            concat!(
+                "foreach (var i in arr) {\n",
+                "foreach (var j in arr[0:i]) {\n",
+                "stdout.printf(@\"$j * $i = $n \");\n",
+                "}\n",
+                "stdout.printf(\"\\n\");\n",
+                "}\n",
+                "stdout.printf(\"\"\"\n",
+                "Test for \"verbatim strings\".\n",
+            ),
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.complexity, 3);
     }
 
     #[test]
