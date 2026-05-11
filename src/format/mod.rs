@@ -28,6 +28,9 @@ struct Total {
     code: usize,
     complexity: usize,
     bytes: usize,
+    uloc: usize,
+    generated: usize,
+    minified: usize,
 }
 
 pub fn render(files: &[FileStats], format: &str, by_file: bool) -> Result<String, String> {
@@ -57,6 +60,9 @@ fn totals(files: &[FileStats]) -> Vec<Total> {
         t.code += f.code;
         t.complexity += f.complexity;
         t.bytes += f.bytes;
+        t.uloc += f.uloc;
+        t.generated += usize::from(f.generated);
+        t.minified += usize::from(f.minified);
     }
     map.into_values().collect()
 }
@@ -86,10 +92,10 @@ fn render_tabular(files: &[FileStats], by_file: bool) -> String {
 fn render_csv(files: &[FileStats], by_file: bool) -> String {
     let mut s = String::new();
     if by_file {
-        s.push_str("Language,Filename,Lines,Code,Comments,Blanks,Complexity,Bytes\n");
+        s.push_str("Language,Filename,Lines,Code,Comments,Blanks,Complexity,Bytes,ULOC,Generated,Minified\n");
         for f in files {
             s.push_str(&format!(
-                "{},{},{},{},{},{},{},{}\n",
+                "{},{},{},{},{},{},{},{},{},{},{}\n",
                 csv(&f.language),
                 csv(&f.path),
                 f.lines,
@@ -97,14 +103,19 @@ fn render_csv(files: &[FileStats], by_file: bool) -> String {
                 f.comments,
                 f.blanks,
                 f.complexity,
-                f.bytes
+                f.bytes,
+                f.uloc,
+                f.generated,
+                f.minified
             ));
         }
     } else {
-        s.push_str("Language,Lines,Code,Comments,Blanks,Complexity,Bytes,Files,ULOC\n");
+        s.push_str(
+            "Language,Lines,Code,Comments,Blanks,Complexity,Bytes,Files,ULOC,Generated,Minified\n",
+        );
         for t in totals(files) {
             s.push_str(&format!(
-                "{},{},{},{},{},{},{},{},0\n",
+                "{},{},{},{},{},{},{},{},{},{},{}\n",
                 csv(&t.language),
                 t.lines,
                 t.code,
@@ -112,7 +123,10 @@ fn render_csv(files: &[FileStats], by_file: bool) -> String {
                 t.blanks,
                 t.complexity,
                 t.bytes,
-                t.files
+                t.files,
+                t.uloc,
+                t.generated,
+                t.minified
             ));
         }
     }
@@ -196,10 +210,10 @@ fn render_openmetrics(files: &[FileStats]) -> String {
 }
 
 fn json_file(f: &FileStats) -> String {
-    format!("{{\"Name\":\"{}\",\"Language\":\"{}\",\"Lines\":{},\"Blank\":{},\"Comment\":{},\"Code\":{},\"Complexity\":{},\"Bytes\":{}}}", esc(&f.path), esc(&f.language), f.lines, f.blanks, f.comments, f.code, f.complexity, f.bytes)
+    format!("{{\"Name\":\"{}\",\"Language\":\"{}\",\"Lines\":{},\"Blank\":{},\"Comment\":{},\"Code\":{},\"Complexity\":{},\"Bytes\":{},\"ULOC\":{}}}", esc(&f.path), esc(&f.language), f.lines, f.blanks, f.comments, f.code, f.complexity, f.bytes, f.uloc)
 }
 fn json_total(t: &Total) -> String {
-    format!("{{\"Name\":\"{}\",\"Lines\":{},\"Blank\":{},\"Comment\":{},\"Code\":{},\"Complexity\":{},\"Bytes\":{},\"Count\":{}}}", esc(&t.language), t.lines, t.blanks, t.comments, t.code, t.complexity, t.bytes, t.files)
+    format!("{{\"Name\":\"{}\",\"Lines\":{},\"Blank\":{},\"Comment\":{},\"Code\":{},\"Complexity\":{},\"Bytes\":{},\"Count\":{},\"ULOC\":{}}}", esc(&t.language), t.lines, t.blanks, t.comments, t.code, t.complexity, t.bytes, t.files, t.uloc)
 }
 fn esc(s: &str) -> String {
     s.replace('\\', "\\\\").replace('"', "\\\"")
