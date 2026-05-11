@@ -60,6 +60,56 @@ fn include_exclude_ext_and_count_as_affect_counted_languages() {
 }
 
 #[test]
+fn remap_all_applies_content_markers_to_detected_files() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-remap-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("header.customlang"),
+        "/* -*- C++ -*- */\n#define VALUE 1\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("script.rs"),
+        "# python-marker\nprint('this is python-shaped')\n",
+    )
+    .unwrap();
+
+    let all = Command::new(bin())
+        .args([
+            "--remap-all",
+            "python-marker:Python",
+            "--by-file",
+            "-f",
+            "csv",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        all.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&all.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&all.stdout);
+    assert!(
+        stdout.contains("Python,"),
+        "known .rs file should be remapped before extension detection: {stdout}"
+    );
+    assert!(
+        stdout.contains("Python,")
+            && stdout
+                .lines()
+                .any(|line| line.starts_with("Python,") && line.contains(",2,2,0,0,")),
+        "remap-all should preserve original counted stats while changing language: {stdout}"
+    );
+    assert!(
+        !stdout.contains("header.customlang"),
+        "remap-all should not widen the original source-file candidate set: {stdout}"
+    );
+}
+
+#[test]
 fn generated_database_detection_handles_filenames_shebangs_and_shared_extensions() {
     let dir = std::env::temp_dir().join(format!("scc-rust-language-db-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
