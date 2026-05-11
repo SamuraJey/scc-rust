@@ -68,8 +68,14 @@ pub fn render(
         "csv" => Ok(render_csv(files, options.by_file, sort_by)),
         "csv-stream" => Ok(render_csv_stream(files, sort_by)),
         "cloc-yaml" | "cloc-yml" => Ok(render_yaml(files, sort_by)),
-        "html" => Ok(render_html(files, options.by_file, sort_by, false)),
-        "html-table" => Ok(render_html(files, options.by_file, sort_by, true)),
+        "html" => Ok(render_html(
+            files,
+            options.by_file,
+            sort_by,
+            false,
+            &options,
+        )),
+        "html-table" => Ok(render_html(files, options.by_file, sort_by, true, &options)),
         "sql" => Ok(render_sql(
             files,
             sort_by,
@@ -591,12 +597,18 @@ fn render_yaml(files: &[FileStats], sort_by: &str) -> String {
     s
 }
 
-fn render_html(files: &[FileStats], by_file: bool, sort_by: &str, table_only: bool) -> String {
+fn render_html(
+    files: &[FileStats],
+    by_file: bool,
+    sort_by: &str,
+    table_only: bool,
+    options: &RenderOptions,
+) -> String {
     let totals = totals(files, sort_by);
     let grand = grand_total(&totals);
     let mut s = String::new();
     if !table_only {
-        s.push_str("<!doctype html><html><body>");
+        s.push_str("<html lang=\"en\"><head><meta charset=\"utf-8\" /><title>scc html output</title><style>table { border-collapse: collapse; }td, th { border: 1px solid #999; padding: 0.5rem; text-align: left;}</style></head><body>");
     }
     s.push_str("<table id=\"scc-table\">\n\t<thead><tr>\n\t\t<th>Language</th>\n\t\t<th>Files</th>\n\t\t<th>Lines</th>\n\t\t<th>Blank</th>\n\t\t<th>Comment</th>\n\t\t<th>Code</th>\n\t\t<th>Complexity</th>\n\t\t<th>Bytes</th>\n\t\t<th>Uloc</th>\n\t</tr></thead>\n\t<tbody>");
     let sorted_files = by_file.then(|| sorted_files(files, sort_by));
@@ -619,9 +631,23 @@ fn render_html(files: &[FileStats], by_file: bool, sort_by: &str, table_only: bo
     let mut total = grand;
     total.language = "Total".to_string();
     push_html_summary_row(&mut s, &total, "th");
-    s.push_str("</tfoot></table>");
+    let mut has_cost_output = false;
+    if !options.no_cocomo {
+        let mut cocomo = String::new();
+        push_cocomo(&mut cocomo, total.code, options);
+        s.push_str(&format!(
+            "\n\t<tr>\n\t\t<th colspan=\"9\">{}</th>\n\t</tr>",
+            cocomo.replace('\n', "<br>")
+        ));
+        has_cost_output = true;
+    }
+    if has_cost_output {
+        s.push_str("</tfoot>\n\t</table>");
+    } else {
+        s.push_str("</tfoot></table>");
+    }
     if !table_only {
-        s.push_str("</body></html>");
+        s.push_str("</body></html>\n");
     }
     s
 }
