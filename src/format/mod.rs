@@ -56,6 +56,8 @@ pub struct RenderOptions {
     pub no_hborder: bool,
     pub ci: bool,
     pub sql_project: Option<String>,
+    pub elapsed_seconds: f64,
+    pub timestamp: String,
 }
 
 pub fn render(
@@ -70,7 +72,7 @@ pub fn render(
         "json2" => Ok(render_json2(files, options.by_file, sort_by, &options)),
         "csv" => Ok(render_csv(files, options.by_file, sort_by)),
         "csv-stream" => Ok(render_csv_stream(files, sort_by)),
-        "cloc-yaml" | "cloc-yml" => Ok(render_yaml(files, sort_by)),
+        "cloc-yaml" | "cloc-yml" => Ok(render_yaml(files, options.elapsed_seconds)),
         "html" => Ok(render_html(
             files,
             options.by_file,
@@ -602,12 +604,18 @@ fn json_language_summary(files: &[FileStats], by_file: bool, sort_by: &str) -> S
     out
 }
 
-fn render_yaml(files: &[FileStats], sort_by: &str) -> String {
-    let totals = totals(files, sort_by);
+fn render_yaml(files: &[FileStats], elapsed_seconds: f64) -> String {
+    let totals = totals(files, "name");
     let grand = grand_total(&totals);
+    let files_per_second = grand.files as f64 / elapsed_seconds;
+    let lines_per_second = grand.lines as f64 / elapsed_seconds;
     let mut s = format!(
-        "# https://github.com/boyter/scc/\nheader:\n  url: https://github.com/boyter/scc/\n  version: 3.7.0\n  elapsed_seconds: 0\n  n_files: {}\n  n_lines: {}\n  files_per_second: .inf\n  lines_per_second: .inf\n",
-        grand.files, grand.lines
+        "# https://github.com/boyter/scc/\nheader:\n  url: https://github.com/boyter/scc/\n  version: 3.7.0\n  elapsed_seconds: {}\n  n_files: {}\n  n_lines: {}\n  files_per_second: {}\n  lines_per_second: {}\n",
+        yaml_float(elapsed_seconds),
+        grand.files,
+        grand.lines,
+        yaml_float(files_per_second),
+        yaml_float(lines_per_second)
     );
     for t in &totals {
         s.push_str(&format!(
@@ -728,8 +736,10 @@ fn render_sql(
         s.push('\n');
     }
     s.push_str("begin transaction;\n");
+    let mut insert_count = 0usize;
     for f in sorted_files(files, sort_by) {
         let dirname = file_dirname(&f.path);
+        insert_count += 1;
         s.push_str(&format!(
             "insert into t values('{}', '{}', '{}', '{}', '{}', {}, {}, {}, {}, {}, {});\n",
             sql_escape(&project),
@@ -744,11 +754,22 @@ fn render_sql(
             f.complexity,
             f.uloc
         ));
+        if insert_count == 1000 {
+            s.push_str("commit;\nbegin transaction;\n");
+            insert_count = 0;
+        }
     }
     s.push_str("commit;\nbegin transaction;\n");
+    let timestamp = if options.timestamp.is_empty() {
+        "1970-01-01 00:00:00"
+    } else {
+        options.timestamp.as_str()
+    };
     s.push_str(&format!(
-        "insert into metadata values('1970-01-01 00:00:00', '{}', 0.000000, {:.6}, {:.6}, {:.6});\n",
+        "insert into metadata values('{}', '{}', {:.6}, {:.6}, {:.6}, {:.6});\n",
+        sql_escape(timestamp),
         sql_escape(&project),
+        options.elapsed_seconds,
         estimates.cost,
         estimates.schedule,
         estimates.people
@@ -973,7 +994,7 @@ fn sql_project(files: &[FileStats]) -> String {
 }
 
 fn sql_escape(value: &str) -> String {
-    value.replace('\'', "''")
+    value.replace('\0', "").replace('\'', "''")
 }
 
 #[derive(Debug, Clone)]
@@ -1102,6 +1123,44 @@ fn localized_fixed2(value: f64, lang: &str) -> String {
     }
 }
 
+fn yaml_float(value: f64) -> String {
+    if value.is_nan() {
+        return ".nan".to_string();
+    }
+    if value == f64::INFINITY {
+        return ".inf".to_string();
+    }
+    if value == f64::NEG_INFINITY {
+        return "-.inf".to_string();
+    }
+    if value == 0.0 {
+        return "0".to_string();
+    }
+    let abs = value.abs();
+    if !(1e-4..1e6).contains(&abs) {
+        return normalize_go_exponent(format!("{value:e}"));
+    }
+    format!("{value}")
+}
+
+fn normalize_go_exponent(mut value: String) -> String {
+    let Some(index) = value.find('e') else {
+        return value;
+    };
+    let exponent = value[index + 1..].parse::<i32>().unwrap_or(0);
+    value.truncate(index);
+    if value.contains('.') {
+        while value.ends_with('0') {
+            value.pop();
+        }
+        if value.ends_with('.') {
+            value.pop();
+        }
+    }
+    let sign = if exponent < 0 { '-' } else { '+' };
+    format!("{value}e{sign}{:02}", exponent.unsigned_abs())
+}
+
 fn uses_grouping_decimal_comma(lang: &str) -> bool {
     matches!(
         lang.split(['.', '_', '-']).next().unwrap_or_default(),
@@ -1178,5 +1237,14 @@ mod tests {
             "WebGPU Enhanced Shadi…"
         );
         assert_eq!(localized_usize(61_602, "ru_RU.UTF-8"), "61\u{00a0}602");
+    }
+
+    #[test]
+    fn cloc_yaml_float_format_matches_go_yaml_shape() {
+        assert_eq!(yaml_float(0.008), "0.008");
+        assert_eq!(yaml_float(18_625.0), "18625");
+        assert_eq!(yaml_float(8_490_500.0), "8.4905e+06");
+        assert_eq!(yaml_float(0.000_012_3), "1.23e-05");
+        assert_eq!(yaml_float(f64::INFINITY), ".inf");
     }
 }
