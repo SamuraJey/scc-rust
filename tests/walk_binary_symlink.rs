@@ -51,9 +51,14 @@ fn invalid_utf8_files_are_skipped_unless_binary_flag_is_set() {
     assert!(!String::from_utf8_lossy(&skipped.stdout).contains("blob.rs"));
 
     let included = Command::new(bin())
-        .args(["--by-file", "--binary", dir.to_str().unwrap()])
+        .args(["--by-file", "--binary", "-f", "csv", dir.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(included.status.success());
-    assert!(String::from_utf8_lossy(&included.stdout).contains("blob.rs"));
+    let stdout = String::from_utf8_lossy(&included.stdout);
+    assert!(stdout.contains("blob.rs"));
+    assert!(
+        stdout.contains("blob.rs,1,1,0,0,0,4,0"),
+        "--binary should count invalid UTF-8 bytes like original scc: {stdout}"
+    );
 }
