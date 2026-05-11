@@ -51,6 +51,7 @@ struct RunConfig {
     use_ignore: bool,
     use_gitignore: bool,
     use_scc_ignore: bool,
+    use_gitmodule: bool,
     no_duplicates: bool,
     uloc: bool,
     dryness: bool,
@@ -147,6 +148,7 @@ impl Default for RunConfig {
             use_ignore: true,
             use_gitignore: true,
             use_scc_ignore: true,
+            use_gitmodule: true,
             no_duplicates: false,
             uloc: false,
             dryness: false,
@@ -273,6 +275,7 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             "--no-ignore" => cfg.use_ignore = false,
             "--no-gitignore" => cfg.use_gitignore = false,
             "--no-scc-ignore" => cfg.use_scc_ignore = false,
+            "--no-gitmodule" => cfg.use_gitmodule = false,
             "-d" | "--no-duplicates" => cfg.no_duplicates = true,
             "-z" | "--min-gen" => {
                 cfg.detect_generated = true;
@@ -575,7 +578,11 @@ fn read_ignore_files_from_entries(
     config: &RunConfig,
     parent: &Arc<IgnoreRules>,
 ) -> Arc<IgnoreRules> {
-    if !config.use_gitignore && !config.use_ignore && !config.use_scc_ignore {
+    if !config.use_gitignore
+        && !config.use_ignore
+        && !config.use_scc_ignore
+        && !config.use_gitmodule
+    {
         return Arc::clone(parent);
     }
 
@@ -614,7 +621,56 @@ fn read_ignore_files_from_entries(
         }
     }
 
+    if config.use_gitmodule {
+        if let Some(entry) = entries
+            .iter()
+            .find(|entry| entry.file_name().to_str() == Some(".gitmodules"))
+        {
+            if entry
+                .file_type()
+                .map(|file_type| file_type.is_file())
+                .unwrap_or(false)
+            {
+                if let Ok(contents) = fs::read_to_string(entry.path()) {
+                    for module_path in extract_gitmodule_paths(&contents) {
+                        let Some(rule) = gitmodule_rule(dir, module_path) else {
+                            continue;
+                        };
+                        rules
+                            .get_or_insert_with(|| (**parent).clone())
+                            .add_rule(rule);
+                    }
+                }
+            }
+        }
+    }
+
     rules.map(Arc::new).unwrap_or_else(|| Arc::clone(parent))
+}
+
+fn extract_gitmodule_paths(contents: &str) -> impl Iterator<Item = &str> {
+    contents.lines().filter_map(|line| {
+        let trimmed_start = line.trim_start();
+        let rest = trimmed_start.strip_prefix("path")?.trim_start();
+        let value = rest.strip_prefix('=')?.trim();
+        (!value.is_empty()).then_some(value)
+    })
+}
+
+fn gitmodule_rule(base: &Path, module_path: &str) -> Option<IgnoreRule> {
+    let pattern = module_path.trim().trim_matches('/').replace('\\', "/");
+    if pattern.is_empty() {
+        return None;
+    }
+    Some(IgnoreRule {
+        base: base.to_path_buf(),
+        has_slash: pattern.contains('/'),
+        has_wildcard: pattern.bytes().any(|byte| matches!(byte, b'*' | b'?')),
+        pattern,
+        negated: false,
+        directory_only: true,
+        anchored: false,
+    })
 }
 
 fn parse_ignore_rule(base: &Path, line: &str) -> Option<IgnoreRule> {
