@@ -1059,7 +1059,6 @@ fn render_options(config: &RunConfig) -> format::RenderOptions {
         no_size: config.no_size,
         no_hborder: config.no_hborder,
         ci: config.ci,
-        show_generated_columns: config.detect_generated || config.detect_minified,
     }
 }
 

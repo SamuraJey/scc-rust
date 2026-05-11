@@ -45,7 +45,6 @@ pub struct RenderOptions {
     pub no_size: bool,
     pub no_hborder: bool,
     pub ci: bool,
-    pub show_generated_columns: bool,
 }
 
 pub fn render(
@@ -69,8 +68,9 @@ pub fn render(
 fn totals(files: &[FileStats], sort_by: &str) -> Vec<Total> {
     let mut map: BTreeMap<String, Total> = BTreeMap::new();
     for f in files {
-        let t = map.entry(f.language.clone()).or_insert_with(|| Total {
-            language: f.language.clone(),
+        let language = display_language(f);
+        let t = map.entry(language.clone()).or_insert_with(|| Total {
+            language,
             ..Total::default()
         });
         t.files += 1;
@@ -132,7 +132,7 @@ fn render_tabular(
             for f in sorted_files
                 .iter()
                 .copied()
-                .filter(|file| file.language == t.language)
+                .filter(|file| display_language(file) == t.language)
             {
                 push_file_row(&mut s, f, wide);
                 if options.character {
@@ -336,19 +336,21 @@ fn mean_line_length_total(total: &Total) -> usize {
         .unwrap_or(0)
 }
 
-fn render_csv(files: &[FileStats], by_file: bool, sort_by: &str, options: RenderOptions) -> String {
+fn render_csv(
+    files: &[FileStats],
+    by_file: bool,
+    sort_by: &str,
+    _options: RenderOptions,
+) -> String {
     let mut s = String::new();
     if by_file {
-        s.push_str("Language,Filename,Lines,Code,Comments,Blanks,Complexity,Bytes,ULOC");
-        if options.show_generated_columns {
-            s.push_str(",Generated,Minified");
-        }
-        s.push('\n');
+        s.push_str("Language,Provider,Filename,Lines,Code,Comments,Blanks,Complexity,Bytes,ULOC\n");
         for f in sorted_files(files, sort_by) {
             s.push_str(&format!(
-                "{},{},{},{},{},{},{},{},{}",
-                csv(&f.language),
+                "{},{},{},{},{},{},{},{},{},{}\n",
+                csv(&display_language(f)),
                 csv(&f.path),
+                csv(file_name(&f.path)),
                 f.lines,
                 f.code,
                 f.comments,
@@ -357,20 +359,12 @@ fn render_csv(files: &[FileStats], by_file: bool, sort_by: &str, options: Render
                 f.bytes,
                 f.uloc
             ));
-            if options.show_generated_columns {
-                s.push_str(&format!(",{},{}", f.generated, f.minified));
-            }
-            s.push('\n');
         }
     } else {
-        s.push_str("Language,Lines,Code,Comments,Blanks,Complexity,Bytes,Files,ULOC");
-        if options.show_generated_columns {
-            s.push_str(",Generated,Minified");
-        }
-        s.push('\n');
+        s.push_str("Language,Lines,Code,Comments,Blanks,Complexity,Bytes,Files,ULOC\n");
         for t in totals(files, sort_by) {
             s.push_str(&format!(
-                "{},{},{},{},{},{},{},{},{}",
+                "{},{},{},{},{},{},{},{},{}\n",
                 csv(&t.language),
                 t.lines,
                 t.code,
@@ -381,10 +375,6 @@ fn render_csv(files: &[FileStats], by_file: bool, sort_by: &str, options: Render
                 t.files,
                 t.uloc
             ));
-            if options.show_generated_columns {
-                s.push_str(&format!(",{},{}", t.generated, t.minified));
-            }
-            s.push('\n');
         }
     }
     s
@@ -468,6 +458,23 @@ fn render_openmetrics(files: &[FileStats], sort_by: &str) -> String {
         ));
     }
     s
+}
+
+fn display_language(file: &FileStats) -> String {
+    if file.generated {
+        format!("{} (gen)", file.language)
+    } else if file.minified {
+        format!("{} (min)", file.language)
+    } else {
+        file.language.clone()
+    }
+}
+
+fn file_name(path: &str) -> &str {
+    std::path::Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(path)
 }
 
 fn sort_totals(totals: &mut [Total], sort_by: &str) {

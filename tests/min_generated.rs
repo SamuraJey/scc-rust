@@ -34,9 +34,19 @@ fn generated_and_minified_flags_mark_and_filter_files() {
         String::from_utf8_lossy(&marked.stderr)
     );
     let stdout = String::from_utf8_lossy(&marked.stdout);
-    assert!(stdout.contains("Generated,Minified"));
-    assert!(stdout.contains("Rust,4,3,1,0,0,"));
-    assert!(stdout.ends_with(",1,1\n"), "stdout={stdout}");
+    assert_eq!(
+        stdout.lines().next(),
+        Some("Language,Lines,Code,Comments,Blanks,Complexity,Bytes,Files,ULOC")
+    );
+    assert!(stdout.contains("Rust,1,1,0,0,0,15,1,0"), "stdout={stdout}");
+    assert!(
+        stdout.contains("Rust (gen),2,1,1,0,0,33,1,0"),
+        "stdout={stdout}"
+    );
+    assert!(
+        stdout.contains("Rust (min),1,1,0,0,0,81,1,0"),
+        "stdout={stdout}"
+    );
 
     let filtered = Command::new(bin())
         .args([
