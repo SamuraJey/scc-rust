@@ -221,7 +221,7 @@ fn possible_language_indexes_for_extension(ext: &str) -> Vec<usize> {
 }
 
 fn choose_language(
-    _filename: &str,
+    filename: &str,
     contents: &str,
     candidates: Option<&[usize]>,
 ) -> Option<&'static Language> {
@@ -239,7 +239,7 @@ fn choose_language(
             let mut scored = Vec::with_capacity(many.len());
             for &candidate in many {
                 let language = &LANGUAGES[candidate];
-                if language.keywords.is_empty() {
+                if language.keywords.is_empty() && primary.is_none() {
                     primary = Some(candidate);
                 }
                 let score = language
@@ -251,6 +251,11 @@ fn choose_language(
             }
             scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
             let (best_score, _, best_idx) = scored[0];
+            if best_score == 0 {
+                if let Some(default_idx) = default_ambiguous_language(filename, many) {
+                    return Some(&LANGUAGES[default_idx]);
+                }
+            }
             if let Some(primary_idx) = primary {
                 if best_score < 3 {
                     return Some(&LANGUAGES[primary_idx]);
@@ -259,6 +264,20 @@ fn choose_language(
             Some(&LANGUAGES[best_idx])
         }
     }
+}
+
+fn default_ambiguous_language(filename: &str, candidates: &[usize]) -> Option<usize> {
+    let extension = file_extension(filename);
+    let preferred = match extension.as_str() {
+        "heex" => "Phoenix LiveView",
+        "scl" => "Scallop",
+        "tt" => "Treetop",
+        _ => return None,
+    };
+    candidates
+        .iter()
+        .copied()
+        .find(|&idx| LANGUAGES[idx].name == preferred)
 }
 
 fn safe_prefix_boundary(contents: &str, max: usize) -> usize {
