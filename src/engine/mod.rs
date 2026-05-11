@@ -25,6 +25,7 @@ struct RunConfig {
     cocomo_project_type: String,
     currency_symbol: String,
     no_size: bool,
+    size_unit: String,
     no_hborder: bool,
     ci: bool,
     by_file: bool,
@@ -107,6 +108,7 @@ impl Default for RunConfig {
             cocomo_project_type: "organic".to_string(),
             currency_symbol: "$".to_string(),
             no_size: false,
+            size_unit: "si".to_string(),
             no_hborder: false,
             ci: false,
             by_file: false,
@@ -259,6 +261,11 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
                 continue;
             }
             "--no-size" => cfg.no_size = true,
+            "--size-unit" => {
+                cfg.size_unit = need_value(args, i, arg)?;
+                i += 2;
+                continue;
+            }
             "--no-hborder" => cfg.no_hborder = true,
             "--include-symlinks" => cfg.include_symlinks = true,
             "--binary" => cfg.binary = true,
@@ -385,7 +392,7 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
                 i += 2;
                 continue;
             }
-            "--file-gc-count" | "--size-unit" => {
+            "--file-gc-count" => {
                 let _ = need_value(args, i, arg)?;
                 i += 2;
                 continue;
@@ -1220,6 +1227,7 @@ fn render_options(config: &RunConfig) -> format::RenderOptions {
         cocomo_project_type: config.cocomo_project_type.clone(),
         currency_symbol: config.currency_symbol.clone(),
         no_size: config.no_size,
+        size_unit: config.size_unit.clone(),
         no_hborder: config.no_hborder,
         ci: config.ci,
         sql_project: config.sql_project.clone(),

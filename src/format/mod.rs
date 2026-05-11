@@ -49,6 +49,7 @@ pub struct RenderOptions {
     pub cocomo_project_type: String,
     pub currency_symbol: String,
     pub no_size: bool,
+    pub size_unit: String,
     pub no_hborder: bool,
     pub ci: bool,
     pub sql_project: Option<String>,
@@ -177,7 +178,7 @@ fn render_tabular(
         }
     }
     if !options.no_size {
-        push_size(&mut s, total.bytes);
+        push_size(&mut s, total.bytes, &options);
     }
     push_border(&mut s, width, &options);
     s
@@ -328,11 +329,82 @@ fn push_cocomo(s: &mut String, code: usize, options: &RenderOptions) {
     ));
 }
 
-fn push_size(s: &mut String, bytes: usize) {
+fn push_size(s: &mut String, bytes: usize, options: &RenderOptions) {
+    let unit = options.size_unit.to_ascii_lowercase();
+    let mut label = unit.to_ascii_uppercase();
+    let size = match unit.as_str() {
+        "binary" => bytes as f64 / 1_048_576.0,
+        "mixed" => bytes as f64 / 1_024_000.0,
+        "xkcd-kb" => {
+            s.push_str("1000 bytes during leap years, 1024 otherwise\n");
+            if is_leap_year(current_year_utc()) {
+                bytes as f64 / 1_000_000.0
+            } else {
+                0.0
+            }
+        }
+        "xkcd-kelly" => {
+            s.push_str("compromise between 1000 and 1024 bytes\n");
+            bytes as f64 / (1012.0 * 1012.0)
+        }
+        "xkcd-imaginary" => {
+            s.push_str("used in quantum computing\n");
+            s.push_str(&format!(
+                "Processed {bytes} bytes, ¯\\_(ツ)_/¯ megabytes ({label})\n"
+            ));
+            return;
+        }
+        "xkcd-intel" => {
+            s.push_str("calculated on pentium F.P.U.\n");
+            bytes as f64 / (1023.937528 * 1023.937528)
+        }
+        "xkcd-drive" => {
+            s.push_str("shrinks by 4 bytes every year for marketing reasons\n");
+            let year = current_year_utc();
+            let bytes_per_kb = (908 - ((year - 2013) * 4)).min(908) as f64;
+            bytes as f64 / (bytes_per_kb * bytes_per_kb)
+        }
+        "xkcd-bakers" => {
+            s.push_str("9 bits to the byte since you're such a good customer\n");
+            bytes as f64 / (1152.0 * 1152.0)
+        }
+        _ => {
+            label = "SI".to_string();
+            bytes as f64 / 1_000_000.0
+        }
+    };
     s.push_str(&format!(
-        "Processed {bytes} bytes, {:.3} megabytes (SI)\n",
-        bytes as f64 / 1_000_000.0
+        "Processed {bytes} bytes, {size:.3} megabytes ({label})\n"
     ));
+}
+
+fn is_leap_year(year: i32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+fn current_year_utc() -> i32 {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or(0);
+    let days = seconds / 86_400;
+    civil_year_from_days(days)
+}
+
+fn civil_year_from_days(days_since_unix_epoch: i64) -> i32 {
+    let z = days_since_unix_epoch + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let day_of_era = z - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let mut year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_piece = (5 * day_of_year + 2) / 153;
+    let month = month_piece + if month_piece < 10 { 3 } else { -9 };
+    if month <= 2 {
+        year += 1;
+    }
+    year as i32
 }
 
 fn grand_total(totals: &[Total]) -> Total {
