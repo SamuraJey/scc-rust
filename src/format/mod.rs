@@ -58,6 +58,14 @@ pub struct RenderOptions {
     pub sql_project: Option<String>,
     pub elapsed_seconds: f64,
     pub timestamp: String,
+    pub locomo: bool,
+    pub locomo_preset: String,
+    pub locomo_review: f64,
+    pub locomo_config: String,
+    pub locomo_input_price: Option<f64>,
+    pub locomo_output_price: Option<f64>,
+    pub locomo_tps: Option<f64>,
+    pub locomo_cycles: Option<f64>,
 }
 
 pub fn render(
@@ -199,10 +207,16 @@ fn render_tabular(
             push_border(&mut s, width, &options);
         }
     }
+    if options.locomo {
+        push_locomo(&mut s, total.code, total.complexity, &options);
+        if !options.no_size && !wide {
+            push_border(&mut s, width, &options);
+        }
+    }
     if !options.no_size {
         push_size(&mut s, total.bytes, &options);
     }
-    if !options.no_cocomo || !options.no_size {
+    if !options.no_cocomo || options.locomo || !options.no_size {
         push_border(&mut s, width, &options);
     }
     s
@@ -353,6 +367,48 @@ fn push_cocomo(s: &mut String, code: usize, options: &RenderOptions) {
         model.label,
         localized_fixed2(estimates.people, &lang)
     ));
+}
+
+fn push_locomo(s: &mut String, code: usize, complexity: usize, options: &RenderOptions) {
+    let result = locomo_estimate(code, complexity, options);
+    let lang = env::var("LANG").unwrap_or_default();
+    s.push_str(&format!("LOCOMO LLM Cost Estimate ({})\n", result.preset));
+    s.push_str(&format!(
+        "  Tokens Required (in/out) {}M / {}M\n",
+        localized_fixed1(result.input_tokens / 1_000_000.0, &lang),
+        localized_fixed1(result.output_tokens / 1_000_000.0, &lang)
+    ));
+    s.push_str(&format!(
+        "  Cost to Generate {}{}\n",
+        options.currency_symbol,
+        localized_fixed0(result.cost, &lang)
+    ));
+    s.push_str(&format!(
+        "  Estimated Cycles {}\n",
+        localized_fixed1(result.iteration_factor, &lang)
+    ));
+    if result.generation_seconds > 86_400.0 {
+        s.push_str(&format!(
+            "  Generation Time (serial) {} days\n",
+            localized_fixed1(result.generation_seconds / 86_400.0, &lang)
+        ));
+    } else if result.generation_seconds > 3_600.0 {
+        s.push_str(&format!(
+            "  Generation Time (serial) {} hours\n",
+            localized_fixed1(result.generation_seconds / 3_600.0, &lang)
+        ));
+    } else {
+        s.push_str(&format!(
+            "  Generation Time (serial) {} minutes\n",
+            localized_fixed1(result.generation_seconds / 60.0, &lang)
+        ));
+    }
+    s.push_str(&format!(
+        "  Human Review Time {} hours\n",
+        localized_fixed1(result.review_hours, &lang)
+    ));
+    s.push_str("  Disclaimer: rough ballpark for regenerating code using a LLM.\n");
+    s.push_str("  Does not account for context reuse, test generation, or heavy debugging.\n");
 }
 
 fn push_size(s: &mut String, bytes: usize, options: &RenderOptions) {
@@ -564,15 +620,37 @@ fn render_json2(
     sort_by: &str,
     options: &RenderOptions,
 ) -> String {
-    let code = grand_total(&totals(files, sort_by)).code;
-    let estimates = cocomo_estimates(code, options);
-    format!(
+    let grand = grand_total(&totals(files, sort_by));
+    let estimates = cocomo_estimates(grand.code, options);
+    let mut out = format!(
         "{{\"languageSummary\":[{}],\"estimatedCost\":{},\"estimatedScheduleMonths\":{},\"estimatedPeople\":{}}}",
         json_language_summary(files, by_file, sort_by),
         json_float(estimates.cost),
         json_float(estimates.schedule),
         json_float(estimates.people)
-    )
+    );
+    if options.locomo {
+        let result = locomo_estimate(grand.code, grand.complexity, options);
+        out.pop();
+        out.push_str(",\"estimatedLLMCost\":");
+        out.push_str(&json_float(result.cost));
+        out.push_str(",\"estimatedLLMInputTokens\":");
+        out.push_str(&json_float(result.input_tokens));
+        out.push_str(",\"estimatedLLMOutputTokens\":");
+        out.push_str(&json_float(result.output_tokens));
+        out.push_str(",\"estimatedLLMGenerationSeconds\":");
+        out.push_str(&json_float(result.generation_seconds));
+        out.push_str(",\"estimatedLLMReviewHours\":");
+        out.push_str(&json_float(result.review_hours));
+        out.push_str(",\"estimatedLLMPreset\":\"");
+        push_json_escaped(&mut out, &result.preset);
+        out.push_str("\",\"estimatedLLMAverageComplexityMultiplier\":");
+        out.push_str(&json_float(result.average_complexity_multiplier));
+        out.push_str(",\"estimatedLLMCycles\":");
+        out.push_str(&json_float(result.iteration_factor));
+        out.push('}');
+    }
+    out
 }
 
 fn json_language_summary(files: &[FileStats], by_file: bool, sort_by: &str) -> String {
@@ -671,6 +749,15 @@ fn render_html(
         s.push_str(&format!(
             "\n\t<tr>\n\t\t<th colspan=\"9\">{}</th>\n\t</tr>",
             cocomo.replace('\n', "<br>")
+        ));
+        has_cost_output = true;
+    }
+    if options.locomo {
+        let mut locomo = String::new();
+        push_locomo(&mut locomo, total.code, total.complexity, options);
+        s.push_str(&format!(
+            "\n\t<tr>\n\t\t<th colspan=\"9\">{}</th>\n\t</tr>",
+            locomo.replace('\n', "<br>")
         ));
         has_cost_output = true;
     }
@@ -775,6 +862,23 @@ fn render_sql(
         estimates.people
     ));
     s.push_str("commit;");
+    if options.locomo {
+        let result = locomo_estimate(grand.code, grand.complexity, options);
+        s.push_str("\nbegin transaction;");
+        s.push_str(&format!(
+            "\ninsert into locomo_metadata values('{}', '{}', {:.6}, {:.6}, {:.6}, {:.6}, {:.6}, '{}', {:.6});",
+            sql_escape(timestamp),
+            sql_escape(&project),
+            result.cost,
+            result.input_tokens,
+            result.output_tokens,
+            result.generation_seconds,
+            result.review_hours,
+            sql_escape(&result.preset),
+            result.iteration_factor,
+        ));
+        s.push_str("\ncommit;");
+    }
     s
 }
 
@@ -1014,6 +1118,26 @@ struct CocomoEstimate {
     people: f64,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct LocomoPreset {
+    name: &'static str,
+    input_price: f64,
+    output_price: f64,
+    tps: f64,
+}
+
+#[derive(Debug, Clone)]
+struct LocomoEstimate {
+    input_tokens: f64,
+    output_tokens: f64,
+    cost: f64,
+    generation_seconds: f64,
+    review_hours: f64,
+    average_complexity_multiplier: f64,
+    iteration_factor: f64,
+    preset: String,
+}
+
 fn cocomo_model(project_type: &str) -> CocomoModel {
     match project_type.to_ascii_lowercase().as_str() {
         "organic" => CocomoModel {
@@ -1094,6 +1218,116 @@ fn json_float(value: f64) -> String {
     }
 }
 
+fn locomo_preset(name: &str) -> LocomoPreset {
+    match name.to_ascii_lowercase().as_str() {
+        "large" => LocomoPreset {
+            name: "large",
+            input_price: 10.0,
+            output_price: 30.0,
+            tps: 30.0,
+        },
+        "small" => LocomoPreset {
+            name: "small",
+            input_price: 0.5,
+            output_price: 2.0,
+            tps: 100.0,
+        },
+        "local" => LocomoPreset {
+            name: "local",
+            input_price: 0.0,
+            output_price: 0.0,
+            tps: 15.0,
+        },
+        _ => LocomoPreset {
+            name: "medium",
+            input_price: 3.0,
+            output_price: 15.0,
+            tps: 50.0,
+        },
+    }
+}
+
+fn locomo_estimate(code: usize, complexity: usize, options: &RenderOptions) -> LocomoEstimate {
+    let preset = locomo_preset(&options.locomo_preset);
+    let input_price = options.locomo_input_price.unwrap_or(preset.input_price);
+    let output_price = options.locomo_output_price.unwrap_or(preset.output_price);
+    let tps = options
+        .locomo_tps
+        .filter(|value| *value > 0.0)
+        .unwrap_or(preset.tps);
+    let mut tokens_per_line = 10.0;
+    let mut base_input_per_line = 20.0;
+    let mut complexity_weight = 5.0;
+    let mut base_iterations = 1.5;
+    let mut iteration_weight = 2.0;
+    parse_locomo_config(
+        &options.locomo_config,
+        &mut tokens_per_line,
+        &mut base_input_per_line,
+        &mut complexity_weight,
+        &mut base_iterations,
+        &mut iteration_weight,
+    );
+
+    let density = if code == 0 {
+        0.0
+    } else {
+        complexity as f64 / code as f64
+    };
+    let sqrt_density = density.sqrt();
+    let complexity_factor = 1.0 + sqrt_density * complexity_weight;
+    let mut iteration_factor = base_iterations + sqrt_density * iteration_weight;
+    if let Some(cycles) = options.locomo_cycles.filter(|value| *value > 0.0) {
+        iteration_factor = cycles;
+    }
+    let output_tokens = code as f64 * tokens_per_line * iteration_factor;
+    let input_tokens = code as f64 * base_input_per_line * complexity_factor * iteration_factor;
+    let cost =
+        (input_tokens / 1_000_000.0) * input_price + (output_tokens / 1_000_000.0) * output_price;
+    let generation_seconds = if tps > 0.0 { output_tokens / tps } else { 0.0 };
+    let review_hours = code as f64 * options.locomo_review / 60.0;
+
+    LocomoEstimate {
+        input_tokens,
+        output_tokens,
+        cost,
+        generation_seconds,
+        review_hours,
+        average_complexity_multiplier: complexity_factor * iteration_factor,
+        iteration_factor,
+        preset: preset.name.to_string(),
+    }
+}
+
+fn parse_locomo_config(
+    config: &str,
+    tokens_per_line: &mut f64,
+    base_input_per_line: &mut f64,
+    complexity_weight: &mut f64,
+    iterations: &mut f64,
+    iteration_weight: &mut f64,
+) {
+    if config.is_empty() {
+        return;
+    }
+    let parts = config.split(',').collect::<Vec<_>>();
+    if parts.len() != 5 {
+        return;
+    }
+    let parsed = parts
+        .iter()
+        .map(|part| part.trim().parse::<f64>())
+        .collect::<Result<Vec<_>, _>>();
+    let Ok(values) = parsed else {
+        return;
+    };
+    *tokens_per_line = values[0];
+    *base_input_per_line = values[1];
+    *complexity_weight = values[2];
+    *iterations = values[3];
+    *iteration_weight = values[4];
+}
+
 fn localized_i64(value: i64, lang: &str) -> String {
     if !uses_grouping_decimal_comma(lang) {
         return value.to_string();
@@ -1112,6 +1346,19 @@ fn localized_i64(value: i64, lang: &str) -> String {
 
 fn localized_usize(value: usize, lang: &str) -> String {
     localized_i64(value as i64, lang)
+}
+
+fn localized_fixed0(value: f64, lang: &str) -> String {
+    localized_i64(value.round() as i64, lang)
+}
+
+fn localized_fixed1(value: f64, lang: &str) -> String {
+    let value = format!("{value:.1}");
+    if uses_grouping_decimal_comma(lang) {
+        value.replace('.', ",")
+    } else {
+        value
+    }
 }
 
 fn localized_fixed2(value: f64, lang: &str) -> String {
@@ -1246,5 +1493,20 @@ mod tests {
         assert_eq!(yaml_float(8_490_500.0), "8.4905e+06");
         assert_eq!(yaml_float(0.000_012_3), "1.23e-05");
         assert_eq!(yaml_float(f64::INFINITY), ".inf");
+    }
+
+    #[test]
+    fn locomo_estimate_matches_original_default_shape() {
+        let options = RenderOptions {
+            locomo_preset: "medium".to_string(),
+            locomo_review: 0.01,
+            ..RenderOptions::default()
+        };
+        let result = locomo_estimate(19_261, 2_143, &options);
+        assert_eq!(json_float(result.cost), "12.942473728597967");
+        assert_eq!(json_float(result.input_tokens), "2227116.3890041537");
+        assert_eq!(json_float(result.output_tokens), "417408.3041057004");
+        assert_eq!(json_float(result.iteration_factor), "2.1671164742521176");
+        assert_eq!(result.preset, "medium");
     }
 }

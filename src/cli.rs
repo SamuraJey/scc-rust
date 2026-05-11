@@ -141,6 +141,51 @@ const FLAGS: &[(&str, &str, &str)] = &[
     ("--remap-unknown", "", "remap unknown files by content"),
     ("--remap-all", "", "remap every file by content"),
     ("--currency-symbol", "", "set currency symbol"),
+    (
+        "--locomo",
+        "",
+        "enable LOCOMO (LLM Output COst MOdel) cost estimation",
+    ),
+    (
+        "--cost-comparison",
+        "",
+        "show both COCOMO and LOCOMO estimates side by side",
+    ),
+    (
+        "--locomo-preset",
+        "",
+        "LOCOMO model preset [large, medium, small, local]",
+    ),
+    (
+        "--locomo-review",
+        "",
+        "human review minutes per line of code for LOCOMO estimate",
+    ),
+    (
+        "--locomo-config",
+        "",
+        "LOCOMO power-user config \"tokensPerLine,inputPerLine,complexityWeight,iterations,iterationWeight\"",
+    ),
+    (
+        "--locomo-input-price",
+        "",
+        "LOCOMO cost per 1M input tokens in dollars (overrides preset)",
+    ),
+    (
+        "--locomo-output-price",
+        "",
+        "LOCOMO cost per 1M output tokens in dollars (overrides preset)",
+    ),
+    (
+        "--locomo-tps",
+        "",
+        "LOCOMO output tokens per second (overrides preset)",
+    ),
+    (
+        "--locomo-cycles",
+        "",
+        "override estimated LLM iteration cycles (default: calculated from complexity)",
+    ),
 ];
 
 const VALUE_FLAGS: &[&str] = &[
@@ -163,6 +208,13 @@ const VALUE_FLAGS: &[&str] = &[
     "--include-ext",
     "--large-byte-count",
     "--large-line-count",
+    "--locomo-config",
+    "--locomo-cycles",
+    "--locomo-input-price",
+    "--locomo-output-price",
+    "--locomo-preset",
+    "--locomo-review",
+    "--locomo-tps",
     "--min-gen-line-length",
     "--not-match",
     "--output",
@@ -185,6 +237,7 @@ const BOOL_FLAGS: &[&str] = &[
     "--by-file",
     "--character",
     "--ci",
+    "--cost-comparison",
     "--count-ignore",
     "--debug",
     "--dryness",
@@ -192,6 +245,7 @@ const BOOL_FLAGS: &[&str] = &[
     "--help",
     "--include-symlinks",
     "--languages",
+    "--locomo",
     "--min",
     "--min-gen",
     "--no-cocomo",
