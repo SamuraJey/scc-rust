@@ -247,7 +247,11 @@ pub fn run(mut argv: Vec<String>) -> i32 {
     match engine::run(args) {
         Ok(()) => 0,
         Err(err) => {
-            eprintln!("{}", err);
+            if err.starts_with("file or directory could not be read:") {
+                println!("{}", err);
+            } else {
+                eprintln!("{}", err);
+            }
             1
         }
     }

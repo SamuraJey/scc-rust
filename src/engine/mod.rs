@@ -941,8 +941,7 @@ fn collect_one_path_parallel(
     output: &Arc<Mutex<Vec<PathBuf>>>,
 ) -> Result<(), String> {
     let path = item.path;
-    let metadata = fs::symlink_metadata(&path)
-        .map_err(|_| format!("No such file or directory '{}'.", path.display()))?;
+    let metadata = fs::symlink_metadata(&path).map_err(|_| unreadable_path_error(&path))?;
     if metadata.file_type().is_symlink() {
         if !config.include_symlinks {
             return Ok(());
@@ -991,8 +990,7 @@ fn collect_paths(
     rules: &Arc<IgnoreRules>,
     out: &mut Vec<PathBuf>,
 ) -> Result<(), String> {
-    let metadata = fs::symlink_metadata(path)
-        .map_err(|_| format!("No such file or directory '{}'.", path.display()))?;
+    let metadata = fs::symlink_metadata(path).map_err(|_| unreadable_path_error(path))?;
     if metadata.file_type().is_symlink() {
         if !config.include_symlinks {
             return Ok(());
@@ -1027,6 +1025,10 @@ fn collect_paths(
         out.push(path.to_path_buf());
     }
     Ok(())
+}
+
+fn unreadable_path_error(path: &Path) -> String {
+    format!("file or directory could not be read: {}", path.display())
 }
 
 fn should_discover_child(
