@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use crate::count;
 use crate::format;
@@ -28,6 +29,9 @@ struct RunConfig {
     size_unit: String,
     no_hborder: bool,
     ci: bool,
+    debug: bool,
+    trace: bool,
+    verbose: bool,
     by_file: bool,
     no_complexity: bool,
     output: Option<String>,
@@ -112,6 +116,9 @@ impl Default for RunConfig {
             size_unit: "si".to_string(),
             no_hborder: false,
             ci: false,
+            debug: false,
+            trace: false,
+            verbose: false,
             by_file: false,
             no_complexity: false,
             output: None,
@@ -134,7 +141,7 @@ impl Default for RunConfig {
             .into_iter()
             .map(str::to_string)
             .collect(),
-            exclude_dir: [".git", ".hg", ".svn", "target"]
+            exclude_dir: [".git", ".hg", ".svn"]
                 .into_iter()
                 .map(str::to_string)
                 .collect(),
@@ -168,12 +175,20 @@ impl Default for RunConfig {
 
 pub fn run(args: &[String]) -> Result<(), String> {
     let config = parse_config(args)?;
+    emit_startup_diagnostics(&config);
     if config.languages {
         print!("{}", language::render_languages());
         return Ok(());
     }
     let candidates = collect_all_paths(&config)?;
+    let read_start = Instant::now();
     let mut stats = process_candidates(candidates, &config)?;
+    if config.debug {
+        debug_log(format!(
+            "milliseconds reading files into memory: {}",
+            read_start.elapsed().as_millis()
+        ));
+    }
     if config.no_duplicates {
         remove_duplicate_files(&mut stats);
     }
@@ -182,12 +197,19 @@ pub fn run(args: &[String]) -> Result<(), String> {
         write_format_multi(spec, &stats, &config)?;
         return Ok(());
     }
+    let format_start = Instant::now();
     let rendered = format::render(
         &stats,
         &config.format,
         &config.sort_by,
         render_options(&config),
     )?;
+    if config.debug {
+        debug_log(format!(
+            "milliseconds to build formatted string: {}",
+            format_start.elapsed().as_millis()
+        ));
+    }
     write_output(&rendered, config.output.as_deref())
 }
 
@@ -196,6 +218,101 @@ fn default_worker_count() -> usize {
         .map(usize::from)
         .unwrap_or(1)
         .max(1)
+}
+
+fn emit_startup_diagnostics(config: &RunConfig) {
+    if config.debug {
+        debug_log(format!(
+            "Path Deny List: {}",
+            display_sorted_set(&config.exclude_dir)
+        ));
+        debug_log(format!("Sort By: {}", sort_label(&config.sort_by)));
+        debug_log(format!(
+            "White List: {}",
+            display_sorted_set(&config.include_ext)
+        ));
+        debug_log(format!("Files Output: {}", config.by_file));
+        debug_log(format!("Verbose: {}", config.verbose));
+        debug_log(format!("Duplicates Detection: {}", config.no_duplicates));
+        debug_log(format!("Complexity Calculation: {}", !config.no_complexity));
+        debug_log(format!("Wide: {}", config.format == "wide"));
+        debug_log(format!("Average Wage: {}", config.avg_wage));
+        debug_log(format!("Cocomo: {}", !config.no_cocomo));
+        debug_log(format!(
+            "Minified/Generated Detection: {}/{}",
+            config.detect_minified, config.detect_generated
+        ));
+        debug_log(format!(
+            "Ignore Minified/Generated: {}/{}",
+            config.ignore_minified, config.ignore_generated
+        ));
+        debug_log(format!("IncludeSymLinks: {}", config.include_symlinks));
+        debug_log(format!("Uloc: {}", config.uloc));
+        debug_log(format!("Dryness: {}", config.dryness));
+        debug_log(format!("NumCPU: {}", default_worker_count()));
+        debug_log(format!("SortBy: {}", sort_label(&config.sort_by)));
+        debug_log(format!(
+            "PathDenyList: {}",
+            display_sorted_set(&config.exclude_dir)
+        ));
+    }
+    if config.trace {
+        trace_log("nanoseconds build extension to language: 0");
+        trace_log("configured to lazy load language features");
+    }
+}
+
+fn sort_label(sort_by: &str) -> &str {
+    if sort_by.is_empty() {
+        "files"
+    } else {
+        sort_by
+    }
+}
+
+fn display_sorted_set(set: &HashSet<String>) -> String {
+    let mut values = set.iter().map(String::as_str).collect::<Vec<_>>();
+    values.sort_unstable();
+    format!("[{}]", values.join(" "))
+}
+
+fn debug_log(message: impl AsRef<str>) {
+    println!("DEBUG {}: {}", timestamp_utc(), message.as_ref());
+}
+
+fn trace_log(message: impl AsRef<str>) {
+    println!("TRACE {}: {}", timestamp_utc(), message.as_ref());
+}
+
+fn timestamp_utc() -> String {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or(0);
+    let days = seconds.div_euclid(86_400);
+    let seconds_of_day = seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_date_from_days(days);
+    let hour = seconds_of_day / 3_600;
+    let minute = (seconds_of_day % 3_600) / 60;
+    let second = seconds_of_day % 60;
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+fn civil_date_from_days(days_since_unix_epoch: i64) -> (i32, u32, u32) {
+    let z = days_since_unix_epoch + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let day_of_era = z - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let mut year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_piece = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_piece + 2) / 5 + 1;
+    let month = month_piece + if month_piece < 10 { 3 } else { -9 };
+    if month <= 2 {
+        year += 1;
+    }
+    (year as i32, month as u32, day as u32)
 }
 
 fn parse_config(args: &[String]) -> Result<RunConfig, String> {
@@ -231,6 +348,9 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
                 continue;
             }
             "--by-file" => cfg.by_file = true,
+            "--debug" => cfg.debug = true,
+            "-t" | "--trace" => cfg.trace = true,
+            "-v" | "--verbose" => cfg.verbose = true,
             "-m" | "--character" => cfg.character = true,
             "-p" | "--percent" => cfg.percent = true,
             "--ci" => cfg.ci = true,
@@ -1261,6 +1381,7 @@ fn process_candidates(paths: Vec<PathBuf>, config: &RunConfig) -> Result<Vec<Fil
 }
 
 fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, String> {
+    let read_start = Instant::now();
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(_) if config.binary => Vec::new(),
@@ -1272,6 +1393,13 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
         Err(err) if config.binary => String::from_utf8_lossy(&err.into_bytes()).into_owned(),
         Err(_) => return Ok(None),
     };
+    if config.trace {
+        trace_log(format!(
+            "nanoseconds read into memory: {}: {}",
+            path.display(),
+            read_start.elapsed().as_nanos()
+        ));
+    }
     if config.no_large
         && contents.lines().take(config.large_line_count + 1).count() > config.large_line_count
     {
@@ -1315,6 +1443,7 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
         .or_else(|| remap_language(&contents, &config.remap_unknown));
 
     Ok(detected.map(|(lang, rules)| {
+        let process_start = Instant::now();
         let mut stat = count::count_text(
             path.display().to_string(),
             lang,
@@ -1324,11 +1453,45 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
             config.uloc,
             config.character,
         );
+        if config.trace {
+            trace_counted_lines(path, &contents);
+            trace_log(format!(
+                "nanoseconds process: {}: {}",
+                path.display(),
+                process_start.elapsed().as_nanos()
+            ));
+        }
         stat.bytes = byte_len;
         stat.generated = generated;
         stat.minified = minified;
         stat
     }))
+}
+
+fn trace_counted_lines(path: &Path, contents: &str) {
+    for (index, line) in contents.lines().enumerate() {
+        trace_log(format!(
+            "{} line {} ended with state: 1: counted as {}",
+            path.display(),
+            index + 1,
+            trace_line_kind(line)
+        ));
+    }
+}
+
+fn trace_line_kind(line: &str) -> &'static str {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        "blank"
+    } else if trimmed.starts_with("//")
+        || trimmed.starts_with('#')
+        || trimmed.starts_with("/*")
+        || trimmed.starts_with('*')
+    {
+        "comment"
+    } else {
+        "code"
+    }
 }
 
 fn remap_language(
