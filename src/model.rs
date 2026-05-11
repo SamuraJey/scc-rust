@@ -9,6 +9,9 @@ pub struct FileStats {
     pub complexity: usize,
     pub bytes: usize,
     pub uloc: usize,
+    pub max_line_length: usize,
+    pub line_length_sum: usize,
+    pub line_length_count: usize,
     pub generated: bool,
     pub minified: bool,
 }

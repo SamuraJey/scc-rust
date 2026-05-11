@@ -11,6 +11,17 @@ fn languages_lists_known_extensions() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("Go (go)"));
     assert!(stdout.contains("Rust (rs)"));
+    assert!(
+        stdout.lines().count() >= 350,
+        "expected generated language database coverage, got {} lines",
+        stdout.lines().count()
+    );
+    assert!(stdout.contains("C# (cs,csx)"));
+    assert!(stdout.contains("CSS (css)"));
+    assert!(stdout.contains("Dockerfile (dockerfile,dockerfile)"));
+    assert!(stdout.contains("Makefile (makefile,mak,mk,bp,makefile,gnumakefile)"));
+    assert!(stdout.contains("YAML (yaml,yml)"));
+    assert!(stdout.contains("Zig (zig)"));
 }
 
 #[test]
@@ -46,4 +57,154 @@ fn include_exclude_ext_and_count_as_affect_counted_languages() {
         .unwrap();
     assert!(count_as.status.success());
     assert!(String::from_utf8_lossy(&count_as.stdout).contains("HTML"));
+}
+
+#[test]
+fn generated_database_detection_handles_filenames_shebangs_and_shared_extensions() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-language-db-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("Dockerfile"), "# c\nFROM scratch\n").unwrap();
+    fs::write(dir.join("Makefile"), "# c\nall:\n\ttrue\n").unwrap();
+    fs::write(dir.join("LICENSE"), "license text\n").unwrap();
+    fs::write(dir.join("app.tsx"), "const value: number = 1;\n").unwrap();
+    fs::write(dir.join("module.mjs"), "export const value = 1;\n").unwrap();
+    fs::write(dir.join("types.d.ts"), "declare const value: string;\n").unwrap();
+    fs::write(dir.join("stub.pyi"), "def f() -> None: ...\n").unwrap();
+    fs::write(dir.join("README.markdown"), "# Title\n").unwrap();
+    fs::write(
+        dir.join("script"),
+        "#!/usr/bin/env python3\nprint('hello')\n",
+    )
+    .unwrap();
+    fs::write(dir.join("plain.json"), "{\"ok\": true}\n").unwrap();
+    fs::write(
+        dir.join("template.json"),
+        r#"{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Resources": {"Bucket": {"Type": "AWS::S3::Bucket"}},
+  "Outputs": {"Arn": {"Value": {"Fn::GetAtt": ["Bucket", "Arn"]}}},
+  "Conditions": {"Enabled": {"Fn::Equals": ["yes", "yes"]}}
+}
+"#,
+    )
+    .unwrap();
+
+    let out = Command::new(bin())
+        .args(["--by-file", "-f", "csv", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    for expected in [
+        "Dockerfile,",
+        "Makefile,",
+        "License,",
+        "TypeScript,",
+        "JavaScript,",
+        "TypeScript Typings,",
+        "Python,",
+        "Markdown,",
+        "JSON,",
+        "CloudFormation (JSON),",
+    ] {
+        assert!(stdout.contains(expected), "missing {expected} in\n{stdout}");
+    }
+}
+
+#[test]
+fn c_preprocessor_lines_are_not_global_comments() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-c-count-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("main.c"),
+        "#include <stdio.h>\n#define X 1\n// comment\n/* block */\nint main() { return X; }\n",
+    )
+    .unwrap();
+
+    let out = Command::new(bin())
+        .args(["-f", "csv", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("C,5,3,2,0"),
+        "expected preprocessor lines as code and comments as comments: {stdout}"
+    );
+}
+
+#[test]
+fn multiline_comment_edge_cases_match_original_shapes() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-comment-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("block.rs"),
+        "/* outer\n\ninner\n*/\nfn main() {}\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("nested.rs"),
+        "/* outer /* inner */ */\nfn main() {}\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("doc.py"),
+        "\"\"\"doc\n\nmore\n\"\"\"\nprint('x')\n",
+    )
+    .unwrap();
+    fs::write(dir.join("comment.lua"), "--[[\ncomment\n]]\nprint('x')\n").unwrap();
+
+    let out = Command::new(bin())
+        .args(["-f", "csv", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("Lua,4,1,3,0"),
+        "Lua prefixed block opener should beat line comment: {stdout}"
+    );
+    assert!(
+        stdout.contains("Python,5,1,4,0"),
+        "Python docstring blank line should remain comment: {stdout}"
+    );
+    assert!(
+        stdout.contains("Rust,7,2,5,0"),
+        "Rust multiline/nested comments should remain comments: {stdout}"
+    );
+}
+
+#[test]
+fn include_ext_prefers_allowed_extension_over_filename_alias() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-include-ext-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("xmake.lua"), "print('x')\n").unwrap();
+
+    let default = Command::new(bin())
+        .args(["-f", "csv", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(default.status.success());
+    assert!(String::from_utf8_lossy(&default.stdout).contains("XMake,1,1"));
+
+    let allow_lua = Command::new(bin())
+        .args(["--include-ext", "lua", "-f", "csv", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(allow_lua.status.success());
+    let stdout = String::from_utf8_lossy(&allow_lua.stdout);
+    assert!(stdout.contains("Lua,1,1"), "stdout={stdout}");
+    assert!(!stdout.contains("XMake"), "stdout={stdout}");
 }

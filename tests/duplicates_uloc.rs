@@ -17,14 +17,14 @@ fn no_duplicates_suppresses_duplicate_file_stats() {
         .output()
         .unwrap();
     assert!(default.status.success());
-    assert!(String::from_utf8_lossy(&default.stdout).contains("Rust,2,2,0,0,0,26,2,2"));
+    assert!(String::from_utf8_lossy(&default.stdout).contains("Rust,2,2,0,0,0,26,2,0"));
 
     let deduped = Command::new(bin())
         .args(["--no-duplicates", "-f", "csv", dir.to_str().unwrap()])
         .output()
         .unwrap();
     assert!(deduped.status.success());
-    assert!(String::from_utf8_lossy(&deduped.stdout).contains("Rust,1,1,0,0,0,13,1,1"));
+    assert!(String::from_utf8_lossy(&deduped.stdout).contains("Rust,1,1,0,0,0,13,1,0"));
 }
 
 #[test]

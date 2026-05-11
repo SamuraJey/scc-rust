@@ -54,3 +54,189 @@ fn exclude_file_dir_not_match_and_large_filters_work() {
     let stdout = String::from_utf8_lossy(&no_large.stdout);
     assert!(!stdout.contains("huge.rs"));
 }
+
+#[test]
+fn worker_flags_are_accepted_and_keep_output_deterministic() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-workers-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("nested")).unwrap();
+    fs::write(dir.join("a.rs"), "fn a() {}\n").unwrap();
+    fs::write(dir.join("nested").join("b.rs"), "fn b() {}\n").unwrap();
+
+    let single = Command::new(bin())
+        .args([
+            "--by-file",
+            "--file-process-job-workers",
+            "1",
+            "--directory-walker-job-workers",
+            "1",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(single.status.success());
+
+    let parallel = Command::new(bin())
+        .args([
+            "--by-file",
+            "--file-process-job-workers",
+            "4",
+            "--directory-walker-job-workers",
+            "4",
+            "--file-list-queue-size",
+            "32",
+            "--file-summary-job-queue-size",
+            "32",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(parallel.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&single.stdout),
+        String::from_utf8_lossy(&parallel.stdout)
+    );
+
+    let invalid = Command::new(bin())
+        .args(["--file-process-job-workers", "0", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(!invalid.status.success());
+}
+
+#[test]
+fn count_ignore_matches_original_default_and_opt_in() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-count-ignore-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join(".gitignore"), "# git\n/target\n").unwrap();
+    fs::write(dir.join(".ignore"), "# ignore\n/tmp\n").unwrap();
+    fs::write(dir.join(".dockerignore"), "# docker\n/tmp\n").unwrap();
+
+    let default = Command::new(bin())
+        .args(["--by-file", "-f", "csv", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(default.status.success());
+    let stdout = String::from_utf8_lossy(&default.stdout);
+    assert!(
+        !csv_has_language(&stdout, "gitignore"),
+        "gitignore should be skipped unless --count-ignore: {stdout}"
+    );
+    assert!(
+        !csv_has_language(&stdout, "ignore"),
+        "ignore should be skipped unless --count-ignore: {stdout}"
+    );
+    assert!(
+        stdout.contains("Docker ignore,"),
+        "original only suppresses gitignore/ignore, not Docker ignore: {stdout}"
+    );
+
+    let counted = Command::new(bin())
+        .args([
+            "--by-file",
+            "--count-ignore",
+            "-f",
+            "csv",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(counted.status.success());
+    let stdout = String::from_utf8_lossy(&counted.stdout);
+    assert!(csv_has_language(&stdout, "gitignore"), "stdout={stdout}");
+    assert!(csv_has_language(&stdout, "ignore"), "stdout={stdout}");
+}
+
+fn csv_has_language(stdout: &str, language: &str) -> bool {
+    stdout
+        .lines()
+        .skip(1)
+        .any(|line| line.split(',').next() == Some(language))
+}
+
+#[test]
+fn sort_flag_orders_summary_and_by_file_output() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-sort-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("small.rs"), "fn small() {}\n").unwrap();
+    fs::write(
+        dir.join("large.go"),
+        "package main\nfunc one() {}\nfunc two() {}\n",
+    )
+    .unwrap();
+
+    let summary = Command::new(bin())
+        .args(["-f", "csv", "--sort", "code", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(summary.status.success());
+    let stdout = String::from_utf8_lossy(&summary.stdout);
+    assert_eq!(first_csv_language(&stdout), Some("Go"));
+
+    let by_file = Command::new(bin())
+        .args([
+            "--by-file",
+            "-f",
+            "csv",
+            "--sort",
+            "code",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(by_file.status.success());
+    let stdout = String::from_utf8_lossy(&by_file.stdout);
+    assert!(
+        first_csv_data_line(&stdout).is_some_and(|line| line.contains("large.go")),
+        "stdout={stdout}"
+    );
+}
+
+#[test]
+fn character_flag_reports_max_and_mean_line_lengths_in_tabular_output() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-character-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("a.rs"), "abc\ndefgh\n\n").unwrap();
+
+    let output = Command::new(bin())
+        .args(["--character", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let character_row = stdout
+        .lines()
+        .find(|line| line.starts_with("MaxLine / MeanLine"))
+        .unwrap_or_else(|| panic!("missing character row in output:\n{stdout}"));
+    let values = character_row
+        .split_whitespace()
+        .filter_map(|part| part.parse::<usize>().ok())
+        .collect::<Vec<_>>();
+    assert_eq!(values, vec![5, 4], "stdout={stdout}");
+
+    let csv = Command::new(bin())
+        .args(["--character", "-f", "csv", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(csv.status.success());
+    let stdout = String::from_utf8_lossy(&csv.stdout);
+    assert!(
+        !stdout.contains("MaxLine") && !stdout.contains("MeanLine"),
+        "csv should remain compatible with original scc: {stdout}"
+    );
+}
+
+fn first_csv_language(stdout: &str) -> Option<&str> {
+    stdout
+        .lines()
+        .skip(1)
+        .find(|line| !line.trim().is_empty())
+        .and_then(|line| line.split(',').next())
+}
+
+fn first_csv_data_line(stdout: &str) -> Option<&str> {
+    stdout.lines().skip(1).find(|line| !line.trim().is_empty())
+}
