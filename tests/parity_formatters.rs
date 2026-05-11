@@ -65,9 +65,28 @@ fn output_and_format_multi_write_files() {
         "stderr={}",
         String::from_utf8_lossy(&out.stderr)
     );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("results written to {}\n", csv_out.display())
+    );
     assert!(fs::read_to_string(&csv_out)
         .unwrap()
         .contains("Language,Lines,Code"));
+
+    let dir_output = Command::new(bin())
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["-o", dir.to_str().unwrap(), "fixtures/simple"])
+        .output()
+        .unwrap();
+    assert!(
+        dir_output.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&dir_output.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&dir_output.stdout),
+        format!("results written to {}\n", dir.display())
+    );
 
     let out = Command::new(bin())
         .current_dir(env!("CARGO_MANIFEST_DIR"))
