@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-case_name="${1:---case smoke}"
+case_name="${1:-smoke}"
+if [[ "$case_name" == "--case" ]]; then
+  case_name="${2:-smoke}"
+fi
 cd "$repo_root"
 go build -ldflags="-s -w" -o ./scc
 cargo build --manifest-path scc-rust/Cargo.toml

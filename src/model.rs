@@ -6,4 +6,6 @@ pub struct FileStats {
     pub blanks: usize,
     pub comments: usize,
     pub code: usize,
+    pub complexity: usize,
+    pub bytes: usize,
 }
