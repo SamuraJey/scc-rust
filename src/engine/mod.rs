@@ -176,6 +176,7 @@ impl Default for RunConfig {
 }
 
 pub fn run(args: &[String]) -> Result<(), String> {
+    let run_start = Instant::now();
     let config = parse_config(args)?;
     emit_startup_diagnostics(&config);
     if config.languages {
@@ -197,7 +198,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     stats.sort_by(|a, b| a.language.cmp(&b.language).then(a.path.cmp(&b.path)));
     if let Some(spec) = &config.format_multi {
         if !spec.is_empty() {
-            write_format_multi(spec, &stats, &config)?;
+            write_format_multi(spec, &stats, &config, run_start)?;
             return Ok(());
         }
     }
@@ -206,7 +207,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         &stats,
         &config.format,
         &config.sort_by,
-        render_options(&config),
+        render_options(&config, run_start.elapsed().as_secs_f64()),
     )?;
     if config.debug {
         debug_log(format!(
@@ -330,6 +331,10 @@ fn timestamp_utc() -> String {
     let minute = (seconds_of_day % 3_600) / 60;
     let second = seconds_of_day % 60;
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+fn sql_timestamp_utc() -> String {
+    timestamp_utc().trim_end_matches('Z').replace('T', " ")
 }
 
 fn civil_date_from_days(days_since_unix_epoch: i64) -> (i32, u32, u32) {
@@ -1584,7 +1589,12 @@ fn write_output(rendered: &str, output: Option<&str>) -> Result<(), String> {
     }
 }
 
-fn write_format_multi(spec: &str, stats: &[FileStats], config: &RunConfig) -> Result<(), String> {
+fn write_format_multi(
+    spec: &str,
+    stats: &[FileStats],
+    config: &RunConfig,
+    run_start: Instant,
+) -> Result<(), String> {
     let mut stdout = String::new();
     for item in spec.split(',') {
         let Some((fmt_raw, target)) = split_format_multi_item(item) else {
@@ -1592,13 +1602,23 @@ fn write_format_multi(spec: &str, stats: &[FileStats], config: &RunConfig) -> Re
         };
         let fmt = fmt_raw.to_ascii_lowercase();
         if fmt == "csv-stream" {
-            let rendered = format::render(stats, &fmt, &config.sort_by, render_options(config))?;
+            let rendered = format::render(
+                stats,
+                &fmt,
+                &config.sort_by,
+                render_options(config, run_start.elapsed().as_secs_f64()),
+            )?;
             print!("{rendered}");
             continue;
         }
 
         let rendered = if format::FORMATS.contains(&fmt.as_str()) {
-            format::render(stats, &fmt, &config.sort_by, render_options(config))?
+            format::render(
+                stats,
+                &fmt,
+                &config.sort_by,
+                render_options(config, run_start.elapsed().as_secs_f64()),
+            )?
         } else {
             String::new()
         };
@@ -1621,7 +1641,12 @@ fn split_format_multi_item(item: &str) -> Option<(&str, &str)> {
     parts.next().is_none().then_some((fmt, target))
 }
 
-fn render_options(config: &RunConfig) -> format::RenderOptions {
+fn render_options(config: &RunConfig, elapsed_seconds: f64) -> format::RenderOptions {
+    let sql_project = config
+        .sql_project
+        .clone()
+        .filter(|project| !project.is_empty())
+        .or_else(|| Some(config.paths.join(",")));
     format::RenderOptions {
         by_file: config.by_file,
         character: config.character,
@@ -1637,7 +1662,9 @@ fn render_options(config: &RunConfig) -> format::RenderOptions {
         size_unit: config.size_unit.clone(),
         no_hborder: config.no_hborder,
         ci: config.ci,
-        sql_project: config.sql_project.clone(),
+        sql_project,
+        elapsed_seconds,
+        timestamp: sql_timestamp_utc(),
     }
 }
 

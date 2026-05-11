@@ -263,6 +263,7 @@ fn formatter_structures_follow_original_shapes() {
     assert!(sql.starts_with("create table metadata"));
     assert!(sql.contains("create table t"));
     assert!(sql.contains("insert into t values"));
+    assert!(sql.contains("insert into t values('fixtures/simple',"));
 
     let sql_project = run_format(fixture, "sql", &["--sql-project", "demo-project"]);
     assert!(
@@ -270,7 +271,8 @@ fn formatter_structures_follow_original_shapes() {
         "sql={sql_project}"
     );
     assert!(
-        sql_project.contains("insert into metadata values('1970-01-01 00:00:00', 'demo-project'"),
+        sql_project.contains("insert into metadata values('")
+            && sql_project.contains("', 'demo-project',"),
         "sql={sql_project}"
     );
 }
