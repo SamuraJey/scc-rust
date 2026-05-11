@@ -283,8 +283,7 @@ fn finish_c_like_line(
 }
 
 fn scan_generic_line(line: &str) -> LineScan {
-    let trimmed = line.trim();
-    if trimmed.is_empty() {
+    if is_original_blank_line(line) {
         LineScan::default()
     } else {
         LineScan {
@@ -301,7 +300,7 @@ fn scan_line(
     state: &mut ScanState,
     compute_complexity: bool,
 ) -> LineScan {
-    if line.trim().is_empty() {
+    if is_original_blank_line(line) {
         if state.block.is_some() || state.quote.is_some_and(|quote| quote.as_comment) {
             return LineScan {
                 code: false,
@@ -420,7 +419,9 @@ fn scan_line(
             break;
         }
 
-        if let Some(quote) = starts_with_quote(rest, language.quotes) {
+        if let Some(quote) = starts_with_quote(rest, language.quotes)
+            .filter(|quote| !is_escaped_quote_start(line, i, *quote))
+        {
             add_complexity_segment(
                 line,
                 &mut scan,
@@ -461,6 +462,11 @@ fn scan_line(
         line.len(),
     );
     scan
+}
+
+fn is_original_blank_line(line: &str) -> bool {
+    line.bytes()
+        .all(|byte| matches!(byte, b' ' | b'\t' | b'\r'))
 }
 
 fn add_complexity_segment(
@@ -515,6 +521,17 @@ fn starts_with_quote(text: &str, quotes: &'static [Quote]) -> Option<Quote> {
         .copied()
         .filter(|quote| !quote.start.is_empty() && !quote.end.is_empty())
         .find(|quote| text.starts_with(quote.start))
+}
+
+fn is_escaped_quote_start(text: &str, offset: usize, quote: Quote) -> bool {
+    if offset == 0 || text.as_bytes().get(offset - 1) != Some(&b'\\') {
+        return false;
+    }
+    matches!(quote.start.as_bytes().first(), Some(b'"' | b'\''))
+        || matches!(
+            quote.start.as_bytes(),
+            [b'\\', b'"', ..] | [b'\\', b'\'', ..]
+        )
 }
 
 fn find_quote_end(text: &str, quote: Quote) -> Option<usize> {
@@ -810,6 +827,58 @@ mod tests {
         assert_eq!(stats.code, 3);
         assert_eq!(stats.comments, 1);
         assert_eq!(stats.complexity, 1);
+    }
+
+    #[test]
+    fn escaped_generic_quotes_do_not_start_multiline_strings() {
+        let lang = language::language_by_name("Perl").unwrap();
+        let stats = count_text(
+            "x.pl".to_string(),
+            "Perl".to_string(),
+            Some(lang),
+            "my @x = $text =~ m$[\\\"\\']+$g;\n\n# after regex\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 3);
+        assert_eq!(stats.code, 1);
+        assert_eq!(stats.comments, 1);
+        assert_eq!(stats.blanks, 1);
+    }
+
+    #[test]
+    fn double_escaped_quote_tokens_do_not_start_strings() {
+        let lang = language::language_by_name("Shell").unwrap();
+        let stats = count_text(
+            "x.sh".to_string(),
+            "Shell".to_string(),
+            Some(lang),
+            "ADDNOTE=\\\\\"# text\\\\\"\n\n# after\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 3);
+        assert_eq!(stats.code, 1);
+        assert_eq!(stats.comments, 1);
+        assert_eq!(stats.blanks, 1);
+    }
+
+    #[test]
+    fn generic_form_feed_line_counts_as_code_like_original() {
+        let stats = count_text(
+            "x.txt".to_string(),
+            "Plain Text".to_string(),
+            None,
+            "text\n\u{0c}\n \t\r\n",
+            true,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 3);
+        assert_eq!(stats.code, 2);
+        assert_eq!(stats.blanks, 1);
     }
 
     #[test]
