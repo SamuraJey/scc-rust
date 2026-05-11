@@ -134,22 +134,30 @@ fn count_c_like(
     let mut in_block = false;
     let mut in_string = false;
     let mut escaped = false;
+    let mut line_complexity = 0usize;
+    let mut code_segment_start = 0usize;
     let mut i = 0usize;
 
     while i < bytes.len() {
         if bytes[i] == b'\n' {
+            if !in_block && !in_string {
+                line_complexity +=
+                    c_family_complexity(&bytes[code_segment_start..i], include_case_complexity);
+            }
             finish_c_like_line(
                 &mut stats,
-                &bytes[line_start..i],
                 line_code || in_string,
                 line_comment || in_block,
+                line_complexity,
                 no_complexity,
-                include_case_complexity,
             );
             i += 1;
             line_start = i;
+            code_segment_start = i;
             line_code = in_string;
             line_comment = in_block;
+            line_complexity = 0;
+            escaped = false;
             continue;
         }
 
@@ -175,6 +183,7 @@ fn count_c_like(
             } else if bytes[i] == b'"' {
                 in_string = false;
                 i += 1;
+                code_segment_start = i;
             } else {
                 i += 1;
             }
@@ -186,19 +195,26 @@ fn count_c_like(
             continue;
         }
         if starts_with_bytes(bytes, i, b"/*") {
+            line_complexity +=
+                c_family_complexity(&bytes[code_segment_start..i], include_case_complexity);
             line_comment = true;
             in_block = true;
             i += 2;
             continue;
         }
         if starts_with_bytes(bytes, i, b"//") {
+            line_complexity +=
+                c_family_complexity(&bytes[code_segment_start..i], include_case_complexity);
             line_comment = true;
             while i < bytes.len() && bytes[i] != b'\n' {
                 i += 1;
             }
+            code_segment_start = i;
             continue;
         }
-        if bytes[i] == b'"' {
+        if bytes[i] == b'"' && !is_escaped_c_quote_start(bytes, i) {
+            line_complexity +=
+                c_family_complexity(&bytes[code_segment_start..i], include_case_complexity);
             line_code = true;
             in_string = true;
             escaped = false;
@@ -210,13 +226,16 @@ fn count_c_like(
     }
 
     if line_start < bytes.len() {
+        if !in_block && !in_string {
+            line_complexity +=
+                c_family_complexity(&bytes[code_segment_start..], include_case_complexity);
+        }
         finish_c_like_line(
             &mut stats,
-            &bytes[line_start..],
             line_code || in_string,
             line_comment || in_block,
+            line_complexity,
             no_complexity,
-            include_case_complexity,
         );
     }
     stats
@@ -243,17 +262,16 @@ fn record_character_lengths(stats: &mut FileStats, contents: &str) {
 
 fn finish_c_like_line(
     stats: &mut FileStats,
-    line: &[u8],
     code: bool,
     comment: bool,
+    complexity: usize,
     no_complexity: bool,
-    include_case_complexity: bool,
 ) {
     stats.lines += 1;
     if code {
         stats.code += 1;
         if !no_complexity {
-            stats.complexity += c_family_complexity(line, include_case_complexity);
+            stats.complexity += complexity;
         }
     } else if comment {
         stats.comments += 1;
@@ -489,33 +507,42 @@ fn c_family_complexity(bytes: &[u8], include_case: bool) -> usize {
     let mut count = 0usize;
     let mut i = 0usize;
     while i < bytes.len() {
+        let prefix_boundary = i == 0 || bytes[i - 1].is_ascii_whitespace();
         let matched = match bytes[i] {
-            b's' if starts_with_bytes(bytes, i, b"switch ")
-                || starts_with_bytes(bytes, i, b"switch(") =>
+            b's' if prefix_boundary
+                && (starts_with_bytes(bytes, i, b"switch ")
+                    || starts_with_bytes(bytes, i, b"switch(")) =>
             {
                 6
             }
-            b'w' if starts_with_bytes(bytes, i, b"while ")
-                || starts_with_bytes(bytes, i, b"while(") =>
+            b'w' if prefix_boundary
+                && (starts_with_bytes(bytes, i, b"while ")
+                    || starts_with_bytes(bytes, i, b"while(")) =>
             {
                 6
             }
-            b'c' if include_case && starts_with_bytes(bytes, i, b"case ") => 5,
-            b'e' if starts_with_bytes(bytes, i, b"else ")
-                || starts_with_bytes(bytes, i, b"else{") =>
+            b'c' if prefix_boundary && include_case && starts_with_bytes(bytes, i, b"case ") => 5,
+            b'e' if prefix_boundary
+                && (starts_with_bytes(bytes, i, b"else ")
+                    || starts_with_bytes(bytes, i, b"else{")) =>
             {
                 5
             }
-            b'f' if starts_with_bytes(bytes, i, b"for ")
-                || starts_with_bytes(bytes, i, b"for(") =>
+            b'f' if prefix_boundary
+                && (starts_with_bytes(bytes, i, b"for ")
+                    || starts_with_bytes(bytes, i, b"for(")) =>
             {
                 4
             }
-            b'i' if starts_with_bytes(bytes, i, b"if ") || starts_with_bytes(bytes, i, b"if(") => 3,
-            b'|' if starts_with_bytes(bytes, i, b"|| ") => 3,
-            b'&' if starts_with_bytes(bytes, i, b"&& ") => 3,
-            b'!' if starts_with_bytes(bytes, i, b"!= ") => 3,
-            b'=' if starts_with_bytes(bytes, i, b"== ") => 3,
+            b'i' if prefix_boundary
+                && (starts_with_bytes(bytes, i, b"if ") || starts_with_bytes(bytes, i, b"if(")) =>
+            {
+                3
+            }
+            b'|' if prefix_boundary && starts_with_bytes(bytes, i, b"|| ") => 3,
+            b'&' if prefix_boundary && starts_with_bytes(bytes, i, b"&& ") => 3,
+            b'!' if prefix_boundary && starts_with_bytes(bytes, i, b"!= ") => 3,
+            b'=' if prefix_boundary && starts_with_bytes(bytes, i, b"== ") => 3,
             _ => 0,
         };
         if matched == 0 {
@@ -532,6 +559,10 @@ fn starts_with_bytes(haystack: &[u8], offset: usize, needle: &[u8]) -> bool {
     haystack
         .get(offset..offset.saturating_add(needle.len()))
         .is_some_and(|candidate| candidate == needle)
+}
+
+fn is_escaped_c_quote_start(bytes: &[u8], offset: usize) -> bool {
+    offset > 0 && bytes[offset - 1] == b'\\'
 }
 
 fn generic_complexity(line: &str) -> usize {
@@ -569,5 +600,93 @@ mod tests {
         );
         assert_eq!(stats.code, 2);
         assert_eq!(stats.comments, 2);
+    }
+
+    #[test]
+    fn c_escaped_quote_character_does_not_span_following_blank_lines() {
+        let lang = language::language_by_name("C").unwrap();
+        let stats = count_text(
+            "x.c".to_string(),
+            "C".to_string(),
+            Some(lang),
+            "int main(void) {\n\tputchar('\\\"');\n\n\treturn 0;\n}\n",
+            true,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 5);
+        assert_eq!(stats.code, 4);
+        assert_eq!(stats.comments, 0);
+        assert_eq!(stats.blanks, 1);
+    }
+
+    #[test]
+    fn c_backslash_prefixed_quote_does_not_reopen_string_after_recovery() {
+        let lang = language::language_by_name("C").unwrap();
+        let stats = count_text(
+            "x.c".to_string(),
+            "C".to_string(),
+            Some(lang),
+            "char *s = \"\nnext_char = strpbrk(address, \" \\t\\\\\");\n\n/* Enough room. */\n",
+            true,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 4);
+        assert_eq!(stats.code, 2);
+        assert_eq!(stats.comments, 1);
+        assert_eq!(stats.blanks, 1);
+    }
+
+    #[test]
+    fn c_multiline_backslash_string_closes_on_following_quote() {
+        let lang = language::language_by_name("C").unwrap();
+        let stats = count_text(
+            "x.c".to_string(),
+            "C".to_string(),
+            Some(lang),
+            "asm volatile (\"\\\nexit;\\\n\"\t:\n\t: __clobber_all);\n}\n\n/* next */\n",
+            true,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 7);
+        assert_eq!(stats.code, 5);
+        assert_eq!(stats.comments, 1);
+        assert_eq!(stats.blanks, 1);
+    }
+
+    #[test]
+    fn c_complexity_ignores_multiline_string_contents() {
+        let lang = language::language_by_name("C").unwrap();
+        let stats = count_text(
+            "x.c".to_string(),
+            "C".to_string(),
+            Some(lang),
+            "int x(void) {\n\tasm volatile (\"\\\n\tif r0 == 0 goto l0;\\\n\t\" :);\n\tif (x) return 1;\n}\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 6);
+        assert_eq!(stats.code, 6);
+        assert_eq!(stats.complexity, 1);
+    }
+
+    #[test]
+    fn c_complexity_requires_original_prefix_boundary() {
+        let lang = language::language_by_name("C").unwrap();
+        let stats = count_text(
+            "x.c".to_string(),
+            "C".to_string(),
+            Some(lang),
+            "int aif (void) { return 0; }\nint y(void) { if (x) return 1; }\nint z(void) { a && b; c|| d; c || d; }\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 3);
+        assert_eq!(stats.code, 3);
+        assert_eq!(stats.complexity, 3);
     }
 }
