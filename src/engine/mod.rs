@@ -406,6 +406,10 @@ fn read_ignore_files_from_entries(
     config: &RunConfig,
     rules: &mut Vec<IgnoreRule>,
 ) {
+    if !config.use_gitignore && !config.use_ignore && !config.use_scc_ignore {
+        return;
+    }
+
     for (enabled, name) in [
         (config.use_gitignore, ".gitignore"),
         (config.use_ignore, ".ignore"),
@@ -566,14 +570,11 @@ fn collect_one_path_parallel(
         let mut rules = (*item.rules).clone();
         read_ignore_files_from_entries(&path, &entries, config, &mut rules);
         let rules = Arc::new(rules);
+        let has_directory_rules = rules.iter().any(|rule| rule.directory_only);
         let mut discovered = Vec::new();
         for entry in entries {
             let child = entry.path();
-            let is_dir = entry
-                .file_type()
-                .map(|file_type| file_type.is_dir())
-                .unwrap_or(false);
-            if !is_excluded_dir(&child, config) && !is_ignored_path(&child, is_dir, &rules) {
+            if should_discover_child(&entry, &child, config, &rules, has_directory_rules) {
                 discovered.push(WalkItem {
                     path: child,
                     rules: Arc::clone(&rules),
@@ -620,15 +621,12 @@ fn collect_paths(
             .filter_map(Result::ok)
             .collect::<Vec<_>>();
         read_ignore_files_from_entries(path, &entries, config, &mut rules);
+        let has_directory_rules = rules.iter().any(|rule| rule.directory_only);
         let entries: Vec<PathBuf> = entries
             .into_iter()
             .filter_map(|entry| {
                 let child = entry.path();
-                let is_dir = entry
-                    .file_type()
-                    .map(|file_type| file_type.is_dir())
-                    .unwrap_or(false);
-                (!is_excluded_dir(&child, config) && !is_ignored_path(&child, is_dir, &rules))
+                should_discover_child(&entry, &child, config, &rules, has_directory_rules)
                     .then_some(child)
             })
             .collect();
@@ -643,6 +641,27 @@ fn collect_paths(
     Ok(())
 }
 
+fn should_discover_child(
+    entry: &fs::DirEntry,
+    path: &Path,
+    config: &RunConfig,
+    rules: &[IgnoreRule],
+    has_directory_rules: bool,
+) -> bool {
+    if is_excluded_dir(path, config) {
+        return false;
+    }
+    if rules.is_empty() {
+        return true;
+    }
+    let is_dir = has_directory_rules
+        && entry
+            .file_type()
+            .map(|file_type| file_type.is_dir())
+            .unwrap_or(false);
+    !is_ignored_path(path, is_dir, rules)
+}
+
 fn should_queue_file(
     path: &Path,
     metadata: &fs::Metadata,
@@ -652,7 +671,7 @@ fn should_queue_file(
     if !(metadata.is_file() || (metadata.file_type().is_symlink() && config.include_symlinks)) {
         return false;
     }
-    if is_ignored_path(path, false, rules) {
+    if !rules.is_empty() && is_ignored_path(path, false, rules) {
         return false;
     }
     let path_text = path.to_string_lossy();
