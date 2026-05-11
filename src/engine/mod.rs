@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use regex::Regex;
+
 use crate::count;
 use crate::format;
 use crate::language;
@@ -45,7 +47,7 @@ struct RunConfig {
     remap_all: Vec<(String, String)>,
     exclude_file: HashSet<String>,
     exclude_dir: HashSet<String>,
-    not_match: Vec<String>,
+    not_match: Vec<Regex>,
     no_large: bool,
     large_line_count: i64,
     large_byte_count: i64,
@@ -286,6 +288,36 @@ fn trace_log(message: impl AsRef<str>) {
     println!("TRACE {}: {}", timestamp_utc(), message.as_ref());
 }
 
+fn error_log(message: impl AsRef<str>) {
+    eprintln!("ERROR {}: {}", timestamp_utc(), message.as_ref());
+}
+
+fn original_regex_error(pattern: &str, fallback: &str) -> String {
+    if has_unclosed_bracket(pattern) {
+        format!("error parsing regexp: missing closing ]: `{pattern}`")
+    } else {
+        format!("error parsing regexp: {fallback}")
+    }
+}
+
+fn has_unclosed_bracket(pattern: &str) -> bool {
+    let mut escaped = false;
+    let mut open = false;
+    for ch in pattern.chars() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' => escaped = true,
+            '[' if !open => open = true,
+            ']' if open => open = false,
+            _ => {}
+        }
+    }
+    open
+}
+
 fn timestamp_utc() -> String {
     let seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -476,7 +508,11 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
                 continue;
             }
             "-M" | "--not-match" => {
-                cfg.not_match.push(need_value(args, i, arg)?);
+                let pattern = need_value(args, i, arg)?;
+                match Regex::new(&pattern) {
+                    Ok(regex) => cfg.not_match.push(regex),
+                    Err(err) => error_log(original_regex_error(&pattern, &err.to_string())),
+                }
                 i += 2;
                 continue;
             }
@@ -1063,7 +1099,7 @@ fn should_queue_file(
     if config
         .not_match
         .iter()
-        .any(|needle| path_text.contains(needle))
+        .any(|regex| regex.is_match(&path_text))
     {
         return false;
     }
