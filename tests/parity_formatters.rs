@@ -202,6 +202,23 @@ fn formatter_structures_follow_original_shapes() {
     assert!(html_table.contains("<th>Bytes</th>"));
     assert!(html_table.contains("<td>fixtures/simple/main.rs</td>"));
 
+    let html = run_format(fixture, "html", &[]);
+    assert!(
+        html.starts_with("<html lang=\"en\"><head><meta charset=\"utf-8\" /><title>scc html output</title><style>table { border-collapse: collapse; }td, th { border: 1px solid #999; padding: 0.5rem; text-align: left;}</style></head><body><table id=\"scc-table\">"),
+        "html={html}"
+    );
+    assert!(
+        html.contains("<th colspan=\"9\">Estimated Cost to Develop (organic) $103<br>"),
+        "html={html}"
+    );
+    assert!(html.ends_with("</body></html>\n"), "html={html}");
+
+    let html_without_cost = run_format(fixture, "html", &["--no-cocomo"]);
+    assert!(
+        !html_without_cost.contains("Estimated Cost to Develop"),
+        "html={html_without_cost}"
+    );
+
     let openmetrics = run_format(fixture, "openmetrics", &["--by-file"]);
     assert!(openmetrics.starts_with("# TYPE scc_files gauge"));
     assert!(openmetrics.contains("scc_code{language=\"Rust\",file=\"fixtures/simple/main.rs\"}"));
