@@ -215,15 +215,112 @@ fn print_help() {
 
 fn completion(shell: &str) -> i32 {
     match shell {
-        "bash" | "zsh" | "fish" | "powershell" => {
-            println!("# scc-rust completion placeholder for {}", shell);
-            0
-        }
+        "bash" => print_bash_completion(),
+        "zsh" => print_zsh_completion(),
+        "fish" => print_fish_completion(),
+        "powershell" => print_powershell_completion(),
         other => {
             eprintln!("Error printing shell completion: Unknown shell: {}", other);
             0
         }
     }
+}
+
+fn print_bash_completion() -> i32 {
+    println!("# bash completion for scc                                  -*- shell-script -*-");
+    println!("_scc()");
+    println!("{{");
+    println!("    local cur");
+    println!("    cur=\"${{COMP_WORDS[COMP_CWORD]}}\"");
+    println!(
+        "    COMPREPLY=( $(compgen -W '{}' -- \"$cur\") )",
+        completion_words()
+    );
+    println!("}}");
+    println!("complete -F _scc scc");
+    0
+}
+
+fn print_zsh_completion() -> i32 {
+    println!("#compdef scc");
+    println!("# zsh completion for scc                                  -*- shell-script -*-");
+    println!("_scc() {{");
+    println!("  _arguments \\");
+    for (index, (long, short, help)) in FLAGS.iter().enumerate() {
+        let suffix = if index + 1 == FLAGS.len() { "" } else { " \\" };
+        if short.is_empty() {
+            println!("    '{}[{}]'{}", long, completion_escape(help), suffix);
+        } else {
+            println!(
+                "    '{{{},{}}}[{}]'{}",
+                short,
+                long,
+                completion_escape(help),
+                suffix
+            );
+        }
+    }
+    println!("}}");
+    println!("compdef _scc scc");
+    0
+}
+
+fn print_fish_completion() -> i32 {
+    println!("# fish completion for scc                                  -*- shell-script -*-");
+    println!("complete -c scc -f");
+    println!("complete -c scc -f -a completion -d 'generate shell completions'");
+    for (long, short, help) in FLAGS {
+        let long = long.trim_start_matches('-');
+        let help = completion_escape(help);
+        if short.is_empty() {
+            println!("complete -c scc -f -l {long} -d '{help}'");
+        } else {
+            println!(
+                "complete -c scc -f -s {} -l {long} -d '{help}'",
+                short.trim_start_matches('-')
+            );
+        }
+    }
+    0
+}
+
+fn print_powershell_completion() -> i32 {
+    println!(
+        "# powershell completion for scc                                  -*- shell-script -*-"
+    );
+    println!("Register-ArgumentCompleter -Native -CommandName scc -ScriptBlock {{");
+    println!("    param($wordToComplete, $commandAst, $cursorPosition)");
+    println!("    @(");
+    for word in completion_word_vec() {
+        println!("        '{}'", completion_escape(word));
+    }
+    println!("    ) | Where-Object {{ $_ -like \"$wordToComplete*\" }} | ForEach-Object {{");
+    println!(
+        "        [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterName', $_)"
+    );
+    println!("    }}");
+    println!("}}");
+    0
+}
+
+fn completion_word_vec() -> Vec<&'static str> {
+    let mut words = Vec::with_capacity(FLAGS.len() * 2 + 1);
+    words.push("completion");
+    for (long, short, _) in FLAGS {
+        words.push(*long);
+        if !short.is_empty() {
+            words.push(*short);
+        }
+    }
+    words
+}
+
+fn completion_words() -> String {
+    completion_word_vec().join(" ")
+}
+
+fn completion_escape(value: &str) -> String {
+    value.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
 fn levenshtein(a: &str, b: &str) -> usize {

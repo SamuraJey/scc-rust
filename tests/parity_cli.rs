@@ -47,3 +47,39 @@ fn unknown_flag_suggests_format() {
     assert!(stderr.contains("unknown flag: --farmat"));
     assert!(stderr.contains("--format"));
 }
+
+#[test]
+fn completion_outputs_shell_specific_scripts() {
+    let bin = env!("CARGO_BIN_EXE_scc");
+    for (shell, marker) in [
+        ("bash", "# bash completion for scc"),
+        ("zsh", "#compdef scc"),
+        ("fish", "# fish completion for scc"),
+        ("powershell", "Register-ArgumentCompleter"),
+    ] {
+        let out = Command::new(bin)
+            .args(["completion", "--shell", shell])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "stderr={}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(stdout.contains(marker), "shell={shell} stdout={stdout}");
+        assert!(stdout.contains("format"), "shell={shell} stdout={stdout}");
+        assert!(
+            !stdout.contains("placeholder"),
+            "completion output should not be a placeholder: {stdout}"
+        );
+    }
+
+    let unknown = Command::new(bin)
+        .args(["completion", "--shell", "unknown"])
+        .output()
+        .unwrap();
+    assert!(unknown.status.success());
+    assert!(String::from_utf8_lossy(&unknown.stderr)
+        .contains("Error printing shell completion: Unknown shell: unknown"));
+}
