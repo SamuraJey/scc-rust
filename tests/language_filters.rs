@@ -79,6 +79,7 @@ fn remap_all_applies_content_markers_to_detected_files() {
         "// python-marker\nfn main() { if true { println!(\"x\"); } }\n\n",
     )
     .unwrap();
+    fs::write(dir.join("unknown.foo"), "python-marker\nprint('x')\n").unwrap();
 
     let all = Command::new(bin())
         .args([
@@ -119,6 +120,31 @@ fn remap_all_applies_content_markers_to_detected_files() {
     assert!(
         !stdout.contains("header.customlang"),
         "remap-all should not widen the original source-file candidate set: {stdout}"
+    );
+
+    let unknown = Command::new(bin())
+        .args([
+            "--include-ext",
+            "foo",
+            "--remap-unknown",
+            "python-marker:Python",
+            "--by-file",
+            "-f",
+            "csv",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        unknown.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&unknown.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&unknown.stdout);
+    assert_eq!(
+        stdout.trim(),
+        "Language,Provider,Filename,Lines,Code,Comments,Blanks,Complexity,Bytes,ULOC",
+        "remap-unknown should not widen include-ext-only unknown files, matching original scc: {stdout}"
     );
 }
 

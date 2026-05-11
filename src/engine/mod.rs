@@ -1444,6 +1444,10 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
 
     let extensions = language::file_extensions_for_filter(path);
     let primary_ext = language::primary_file_extension(path);
+    let included_by_extension = !config.include_ext.is_empty()
+        && extensions
+            .iter()
+            .any(|ext| config.include_ext.contains(ext));
     let counted_as = extensions
         .iter()
         .chain(std::iter::once(&primary_ext))
@@ -1477,8 +1481,10 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
             }
         })
         .or_else(|| {
-            remap_language(&contents, &config.remap_unknown)
-                .map(|(language_name, rules)| (language_name, rules, false))
+            (!included_by_extension).then(|| {
+                remap_language(&contents, &config.remap_unknown)
+                    .map(|(language_name, rules)| (language_name, rules, false))
+            })?
         });
 
     Ok(detected.map(|(lang, rules, disable_complexity)| {
