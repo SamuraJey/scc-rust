@@ -42,6 +42,12 @@ pub struct RenderOptions {
     pub character: bool,
     pub percent: bool,
     pub no_cocomo: bool,
+    pub sloccount_format: bool,
+    pub avg_wage: i64,
+    pub overhead: f64,
+    pub eaf: f64,
+    pub cocomo_project_type: String,
+    pub currency_symbol: String,
     pub no_size: bool,
     pub no_hborder: bool,
     pub ci: bool,
@@ -57,7 +63,7 @@ pub fn render(
     match format {
         "tabular" | "wide" => Ok(render_tabular(files, format == "wide", sort_by, options)),
         "json" => Ok(render_json(files, options.by_file, sort_by)),
-        "json2" => Ok(render_json2(files, options.by_file, sort_by)),
+        "json2" => Ok(render_json2(files, options.by_file, sort_by, &options)),
         "csv" => Ok(render_csv(files, options.by_file, sort_by)),
         "csv-stream" => Ok(render_csv_stream(files, sort_by)),
         "cloc-yaml" | "cloc-yml" => Ok(render_yaml(files, sort_by)),
@@ -68,12 +74,14 @@ pub fn render(
             sort_by,
             true,
             options.sql_project.as_deref(),
+            &options,
         )),
         "sql-insert" => Ok(render_sql(
             files,
             sort_by,
             false,
             options.sql_project.as_deref(),
+            &options,
         )),
         "openmetrics" => Ok(render_openmetrics(files, options.by_file, sort_by)),
         other => Err(format!("invalid format: {other}")),
@@ -163,7 +171,10 @@ fn render_tabular(
     push_total_row(&mut s, &total, wide);
     push_border(&mut s, width, &options);
     if !options.no_cocomo {
-        push_cocomo(&mut s, total.code);
+        push_cocomo(&mut s, total.code, &options);
+        if !options.no_size {
+            push_border(&mut s, width, &options);
+        }
     }
     if !options.no_size {
         push_size(&mut s, total.bytes);
@@ -263,22 +274,57 @@ fn push_border(s: &mut String, width: usize, options: &RenderOptions) {
     s.push('\n');
 }
 
-fn push_cocomo(s: &mut String, code: usize) {
-    let cost = code.saturating_mul(20);
-    let schedule = (code as f64).max(1.0).powf(0.33) / 4.0;
-    let people = if schedule == 0.0 {
-        0.0
-    } else {
-        code as f64 / 1_000.0 / schedule
-    };
-    s.push_str(&format!("Estimated Cost to Develop (organic) ${cost}\n"));
+fn push_cocomo(s: &mut String, code: usize, options: &RenderOptions) {
+    let model = cocomo_model(&options.cocomo_project_type);
+    let estimates = cocomo_estimates_with_model(code, options, &model);
+    if options.sloccount_format {
+        s.push_str(&format!(
+            "Total Physical Source Lines of Code (SLOC)                     = {code}\n"
+        ));
+        s.push_str(&format!(
+            "Development Effort Estimate, Person-Years (Person-Months)      = {:.2} ({:.2})\n",
+            estimates.effort / 12.0,
+            estimates.effort
+        ));
+        s.push_str(&format!(
+            " (Basic COCOMO model, Person-Months = {:.2}*(KSLOC**{:.2})*{:.2})\n",
+            model.a, model.b, options.eaf
+        ));
+        s.push_str(&format!(
+            "Schedule Estimate, Years (Months)                              = {:.2} ({:.2})\n",
+            estimates.schedule / 12.0,
+            estimates.schedule
+        ));
+        s.push_str(&format!(
+            " (Basic COCOMO model, Months = {:.2}*(person-months**{:.2}))\n",
+            model.c, model.d
+        ));
+        s.push_str(&format!(
+            "Estimated Average Number of Developers (Effort/Schedule)       = {:.2}\n",
+            estimates.people
+        ));
+        s.push_str(&format!(
+            "Total Estimated Cost to Develop                                = {}{:.0}\n",
+            options.currency_symbol, estimates.cost
+        ));
+        s.push_str(&format!(
+            " (average salary = {}{}/year, overhead = {:.2})\n",
+            options.currency_symbol, options.avg_wage, options.overhead
+        ));
+        return;
+    }
+
     s.push_str(&format!(
-        "Estimated Schedule Effort (organic) {:.2} months\n",
-        schedule
+        "Estimated Cost to Develop ({}) {}{}\n",
+        model.label, options.currency_symbol, estimates.cost as i64
     ));
     s.push_str(&format!(
-        "Estimated People Required (organic) {:.2}\n",
-        people
+        "Estimated Schedule Effort ({}) {:.2} months\n",
+        model.label, estimates.schedule
+    ));
+    s.push_str(&format!(
+        "Estimated People Required ({}) {:.2}\n",
+        model.label, estimates.people
     ));
 }
 
@@ -416,15 +462,20 @@ fn render_json(files: &[FileStats], by_file: bool, sort_by: &str) -> String {
     format!("[{}]", json_language_summary(files, by_file, sort_by))
 }
 
-fn render_json2(files: &[FileStats], by_file: bool, sort_by: &str) -> String {
+fn render_json2(
+    files: &[FileStats],
+    by_file: bool,
+    sort_by: &str,
+    options: &RenderOptions,
+) -> String {
     let code = grand_total(&totals(files, sort_by)).code;
-    let (cost, schedule, people) = cocomo_estimates(code);
+    let estimates = cocomo_estimates(code, options);
     format!(
         "{{\"languageSummary\":[{}],\"estimatedCost\":{},\"estimatedScheduleMonths\":{},\"estimatedPeople\":{}}}",
         json_language_summary(files, by_file, sort_by),
-        json_float(cost),
-        json_float(schedule),
-        json_float(people)
+        json_float(estimates.cost),
+        json_float(estimates.schedule),
+        json_float(estimates.people)
     )
 }
 
@@ -535,13 +586,14 @@ fn render_sql(
     sort_by: &str,
     include_schema: bool,
     project_override: Option<&str>,
+    options: &RenderOptions,
 ) -> String {
     let totals = totals(files, sort_by);
     let grand = grand_total(&totals);
     let project = project_override
         .map(str::to_string)
         .unwrap_or_else(|| sql_project(files));
-    let (cost, schedule, people) = cocomo_estimates(grand.code);
+    let estimates = cocomo_estimates(grand.code, options);
     let mut s = String::new();
     if include_schema {
         s.push_str(
@@ -572,9 +624,9 @@ fn render_sql(
     s.push_str(&format!(
         "insert into metadata values('1970-01-01 00:00:00', '{}', 0.000000, {:.6}, {:.6}, {:.6});\n",
         sql_escape(&project),
-        cost,
-        schedule,
-        people
+        estimates.cost,
+        estimates.schedule,
+        estimates.people
     ));
     s.push_str("commit;");
     s
@@ -789,16 +841,93 @@ fn sql_escape(value: &str) -> String {
     value.replace('\'', "''")
 }
 
-fn cocomo_estimates(code: usize) -> (f64, f64, f64) {
-    let effort_months = 2.4 * (code as f64 / 1_000.0).max(0.001).powf(1.05);
-    let schedule = 2.5 * effort_months.powf(0.38);
+#[derive(Debug, Clone)]
+struct CocomoModel {
+    label: String,
+    a: f64,
+    b: f64,
+    c: f64,
+    d: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct CocomoEstimate {
+    effort: f64,
+    cost: f64,
+    schedule: f64,
+    people: f64,
+}
+
+fn cocomo_model(project_type: &str) -> CocomoModel {
+    match project_type.to_ascii_lowercase().as_str() {
+        "organic" => CocomoModel {
+            label: "organic".to_string(),
+            a: 2.4,
+            b: 1.05,
+            c: 2.5,
+            d: 0.38,
+        },
+        "semi-detached" => CocomoModel {
+            label: "semi-detached".to_string(),
+            a: 3.0,
+            b: 1.12,
+            c: 2.5,
+            d: 0.35,
+        },
+        "embedded" => CocomoModel {
+            label: "embedded".to_string(),
+            a: 3.6,
+            b: 1.20,
+            c: 2.5,
+            d: 0.32,
+        },
+        _ => custom_cocomo_model(project_type).unwrap_or_else(|| cocomo_model("organic")),
+    }
+}
+
+fn custom_cocomo_model(project_type: &str) -> Option<CocomoModel> {
+    let parts = project_type.split(',').collect::<Vec<_>>();
+    if parts.len() != 5 {
+        return None;
+    }
+    let a = parts[1].parse().ok()?;
+    let b = parts[2].parse().ok()?;
+    let c = parts[3].parse().ok()?;
+    let d = parts[4].parse().ok()?;
+    Some(CocomoModel {
+        label: project_type.to_string(),
+        a,
+        b,
+        c,
+        d,
+    })
+}
+
+fn cocomo_estimates(code: usize, options: &RenderOptions) -> CocomoEstimate {
+    let model = cocomo_model(&options.cocomo_project_type);
+    cocomo_estimates_with_model(code, options, &model)
+}
+
+fn cocomo_estimates_with_model(
+    code: usize,
+    options: &RenderOptions,
+    model: &CocomoModel,
+) -> CocomoEstimate {
+    let effort = model.a * (code as f64 / 1_000.0).powf(model.b) * options.eaf;
+    let schedule = model.c * effort.powf(model.d);
     let people = if schedule > 0.0 {
-        effort_months / schedule
+        effort / schedule
     } else {
         0.0
     };
-    let cost = effort_months * 56_280.0 / 12.0 * 2.4;
-    (cost, schedule, people)
+    let monthly_wage = (options.avg_wage / 12) as f64;
+    let cost = effort * monthly_wage * options.overhead;
+    CocomoEstimate {
+        effort,
+        cost,
+        schedule,
+        people,
+    }
 }
 
 fn json_float(value: f64) -> String {
