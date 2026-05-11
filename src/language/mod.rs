@@ -172,11 +172,17 @@ pub fn render_languages() -> String {
 
 fn possible_language_indexes(filename: &str) -> Option<Vec<usize>> {
     let idx = index();
-    if let Some(languages) = idx.extension_to_languages.get(filename) {
-        return Some(languages.clone());
+    if filename.contains('.') {
+        if let Some(languages) = idx.extension_to_languages.get(filename) {
+            return Some(languages.clone());
+        }
     }
 
     let extension = file_extension(filename);
+    if extension.is_empty() {
+        return None;
+    }
+
     if let Some(languages) = idx.extension_to_languages.get(extension.as_str()) {
         return Some(languages.clone());
     }
@@ -193,11 +199,14 @@ fn possible_language_indexes(filename: &str) -> Option<Vec<usize>> {
 
 fn has_possible_language_indexes(filename: &str) -> bool {
     let idx = index();
-    if idx.extension_to_languages.contains_key(filename) {
+    if filename.contains('.') && idx.extension_to_languages.contains_key(filename) {
         return true;
     }
 
     let extension = file_extension(filename);
+    if extension.is_empty() {
+        return false;
+    }
     if idx.extension_to_languages.contains_key(extension.as_str()) {
         return true;
     }
@@ -318,7 +327,7 @@ fn scan_shebang_command(line: &str) -> Option<&str> {
 fn file_extension(name: &str) -> String {
     let name = name.to_ascii_lowercase();
     let Some(last_dot) = name.rfind('.') else {
-        return name;
+        return String::new();
     };
     if last_dot == 0 {
         return name;
@@ -342,6 +351,22 @@ mod tests {
         assert_eq!(file_extension("foo.d.ts"), "d.ts");
         assert_eq!(file_extension("component.test.ts"), "test.ts");
         assert_eq!(file_extension(".bashrc"), ".bashrc");
-        assert_eq!(file_extension("Dockerfile"), "dockerfile");
+        assert_eq!(file_extension("Dockerfile"), "");
+    }
+
+    #[test]
+    fn no_dot_names_are_not_detected_as_extensions() {
+        assert_eq!(detect(Path::new("build"), "x\n"), None);
+        assert_eq!(detect(Path::new("PKGBUILD"), "x\n"), None);
+        assert_eq!(detect(Path::new("settings"), "x\n"), None);
+        assert_eq!(detect(Path::new("workspace"), "x\n"), None);
+        assert_eq!(
+            detect(Path::new("Dockerfile"), "x\n").map(|language| language.name),
+            Some("Dockerfile")
+        );
+        assert_eq!(
+            detect(Path::new("Makefile"), "x\n").map(|language| language.name),
+            Some("Makefile")
+        );
     }
 }
