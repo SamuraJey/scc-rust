@@ -37,6 +37,38 @@ fn expands_at_flags_file() {
 }
 
 #[test]
+fn supports_equals_form_for_value_flags() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-equals-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("sample.rs"), "fn main() {}\n").unwrap();
+    std::fs::write(dir.join("sample.go"), "package main\n").unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_scc"))
+        .arg("--format=csv")
+        .arg("--include-ext=rs")
+        .arg(&dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.starts_with("Language,Lines,Code"), "stdout={stdout}");
+    assert!(stdout.contains("Rust,"), "stdout={stdout}");
+    assert!(!stdout.contains("Go,"), "stdout={stdout}");
+
+    let completion = Command::new(env!("CARGO_BIN_EXE_scc"))
+        .args(["completion", "--shell=bash"])
+        .output()
+        .unwrap();
+    assert!(completion.status.success());
+    assert!(String::from_utf8_lossy(&completion.stdout).contains("# bash completion for scc"));
+}
+
+#[test]
 fn unknown_flag_suggests_format() {
     let out = Command::new(env!("CARGO_BIN_EXE_scc"))
         .arg("--farmat")

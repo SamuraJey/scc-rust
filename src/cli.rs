@@ -143,8 +143,41 @@ const FLAGS: &[(&str, &str, &str)] = &[
     ("--currency-symbol", "", "set currency symbol"),
 ];
 
+const VALUE_FLAGS: &[&str] = &[
+    "--avg-wage",
+    "--cocomo-project-type",
+    "--count-as",
+    "--currency-symbol",
+    "--directory-walker-job-workers",
+    "--eaf",
+    "--exclude-dir",
+    "--exclude-ext",
+    "--exclude-file",
+    "--file-gc-count",
+    "--file-list-queue-size",
+    "--file-process-job-workers",
+    "--file-summary-job-queue-size",
+    "--format",
+    "--format-multi",
+    "--generated-markers",
+    "--include-ext",
+    "--large-byte-count",
+    "--large-line-count",
+    "--min-gen-line-length",
+    "--not-match",
+    "--output",
+    "--overhead",
+    "--remap-all",
+    "--remap-unknown",
+    "--shell",
+    "--size-unit",
+    "--sort",
+    "--sql-project",
+];
+
 pub fn run(mut argv: Vec<String>) -> i32 {
     argv = expand_at_file(argv);
+    argv = normalize_equals_flags(argv);
     let args = &argv[1..];
 
     if args.iter().any(|arg| arg == "--version" || arg == "-V") {
@@ -177,6 +210,23 @@ pub fn run(mut argv: Vec<String>) -> i32 {
             1
         }
     }
+}
+
+fn normalize_equals_flags(argv: Vec<String>) -> Vec<String> {
+    let mut normalized = Vec::with_capacity(argv.len());
+    for (index, arg) in argv.into_iter().enumerate() {
+        if index > 0 {
+            if let Some((flag, value)) = arg.split_once('=') {
+                if VALUE_FLAGS.contains(&flag) {
+                    normalized.push(flag.to_string());
+                    normalized.push(value.to_string());
+                    continue;
+                }
+            }
+        }
+        normalized.push(arg);
+    }
+    normalized
 }
 
 fn expand_at_file(argv: Vec<String>) -> Vec<String> {
