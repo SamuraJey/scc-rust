@@ -69,6 +69,44 @@ fn supports_equals_form_for_value_flags() {
 }
 
 #[test]
+fn supports_equals_form_for_boolean_flags() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-bool-equals-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("sample.rs"), "fn main() {}\n").unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_scc"))
+        .args(["--ci=true", "--no-cocomo=true", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.lines().any(|line| line.starts_with("---")),
+        "--ci=true should enable ASCII borders: {stdout}"
+    );
+    assert!(
+        !stdout.contains("Estimated Cost to Develop"),
+        "--no-cocomo=true should suppress COCOMO footer: {stdout}"
+    );
+
+    let out = Command::new(env!("CARGO_BIN_EXE_scc"))
+        .args(["--no-size=false", "--ci=true", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("Processed "),
+        "--no-size=false should leave the default size footer enabled: {stdout}"
+    );
+}
+
+#[test]
 fn unknown_flag_suggests_format() {
     let out = Command::new(env!("CARGO_BIN_EXE_scc"))
         .arg("--farmat")
