@@ -489,7 +489,7 @@ fn complexity(line: &str, language: &Language) -> usize {
     let base = language
         .complexity_checks
         .iter()
-        .map(|needle| count_occurrences(line, needle))
+        .map(|needle| count_prefix_boundary_occurrences(line, needle))
         .sum::<usize>();
     let postfix = language
         .complexity_checks_postfix
@@ -579,6 +579,21 @@ fn count_occurrences(text: &str, needle: &str) -> usize {
         return 0;
     }
     text.match_indices(needle).count()
+}
+
+fn count_prefix_boundary_occurrences(text: &str, needle: &str) -> usize {
+    if needle.is_empty() {
+        return 0;
+    }
+    text.match_indices(needle)
+        .filter(|(index, _)| {
+            *index == 0
+                || text
+                    .as_bytes()
+                    .get(index - 1)
+                    .is_some_and(u8::is_ascii_whitespace)
+        })
+        .count()
 }
 
 #[cfg(test)]
@@ -688,6 +703,23 @@ mod tests {
         assert_eq!(stats.lines, 3);
         assert_eq!(stats.code, 3);
         assert_eq!(stats.complexity, 3);
+    }
+
+    #[test]
+    fn generated_language_complexity_requires_prefix_boundary() {
+        let lang = language::language_by_name("Assembly").unwrap();
+        let stats = count_text(
+            "x.s".to_string(),
+            "Assembly".to_string(),
+            Some(lang),
+            "label_if value\n if value\nwhile loop\nmeanwhile loop\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 4);
+        assert_eq!(stats.code, 4);
+        assert_eq!(stats.complexity, 2);
     }
 
     #[test]
