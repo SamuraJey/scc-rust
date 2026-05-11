@@ -1,3 +1,3 @@
-# scc-rust Benchmarks
+# scc-rust benchmarks
 
-`scc-rust/scripts/bench-linux.sh` builds the Go oracle and Rust candidate, then runs the primary Linux hyperfine comparison when `hyperfine` and the local `linux/` target are available. Results are written under `scc-rust/benchmarks/results/`.
+Run `scc-rust/scripts/bench-linux.sh` from the repository root. Results are written to `scc-rust/benchmarks/results/<timestamp>/` with context, hyperfine output when available, and fallback `/usr/bin/time -v` evidence when hyperfine is unavailable.
