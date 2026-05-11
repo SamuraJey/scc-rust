@@ -160,6 +160,25 @@ fn cli_value_edges_follow_original_flag_parsing() {
 }
 
 #[test]
+fn missing_input_path_is_reported_like_original() {
+    let missing = format!(
+        "scc-rust-missing-input-{}-{}",
+        std::process::id(),
+        "does-not-exist"
+    );
+    let out = Command::new(env!("CARGO_BIN_EXE_scc"))
+        .arg(&missing)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("file or directory could not be read: {missing}\n")
+    );
+}
+
+#[test]
 fn debug_trace_and_verbose_flags_are_accepted() {
     let fixture = "fixtures/simple";
 
