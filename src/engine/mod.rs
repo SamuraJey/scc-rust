@@ -67,10 +67,19 @@ struct IgnoreRule {
     has_wildcard: bool,
 }
 
+#[derive(Debug, Clone, Default)]
+struct IgnoreRules {
+    rules: Vec<IgnoreRule>,
+    exact_file: HashMap<String, Vec<usize>>,
+    wildcard_file: Vec<usize>,
+    path_or_dir: Vec<usize>,
+    has_directory_rules: bool,
+}
+
 #[derive(Debug, Clone)]
 struct WalkItem {
     path: PathBuf,
-    rules: Arc<Vec<IgnoreRule>>,
+    rules: Arc<IgnoreRules>,
 }
 
 impl Default for RunConfig {
@@ -400,16 +409,39 @@ fn parse_count_as(map: &mut HashMap<String, String>, value: &str) -> Result<(), 
     Ok(())
 }
 
+impl IgnoreRules {
+    fn add_rule(&mut self, rule: IgnoreRule) {
+        let index = self.rules.len();
+        if rule.directory_only {
+            self.has_directory_rules = true;
+        }
+        if !rule.directory_only && !rule.anchored && !rule.has_slash {
+            if rule.has_wildcard {
+                self.wildcard_file.push(index);
+            } else {
+                self.exact_file
+                    .entry(rule.pattern.clone())
+                    .or_default()
+                    .push(index);
+            }
+        } else {
+            self.path_or_dir.push(index);
+        }
+        self.rules.push(rule);
+    }
+}
+
 fn read_ignore_files_from_entries(
     dir: &Path,
     entries: &[fs::DirEntry],
     config: &RunConfig,
-    rules: &mut Vec<IgnoreRule>,
-) {
+    parent: &Arc<IgnoreRules>,
+) -> Arc<IgnoreRules> {
     if !config.use_gitignore && !config.use_ignore && !config.use_scc_ignore {
-        return;
+        return Arc::clone(parent);
     }
 
+    let mut rules = None::<IgnoreRules>;
     for (enabled, name) in [
         (config.use_gitignore, ".gitignore"),
         (config.use_ignore, ".ignore"),
@@ -437,10 +469,14 @@ fn read_ignore_files_from_entries(
         };
         for line in contents.lines() {
             if let Some(rule) = parse_ignore_rule(dir, line) {
-                rules.push(rule);
+                rules
+                    .get_or_insert_with(|| (**parent).clone())
+                    .add_rule(rule);
             }
         }
     }
+
+    rules.map(Arc::new).unwrap_or_else(|| Arc::clone(parent))
 }
 
 fn parse_ignore_rule(base: &Path, line: &str) -> Option<IgnoreRule> {
@@ -474,8 +510,9 @@ fn parse_ignore_rule(base: &Path, line: &str) -> Option<IgnoreRule> {
 fn collect_all_paths(config: &RunConfig) -> Result<Vec<PathBuf>, String> {
     if config.directory_walker_job_workers <= 1 {
         let mut candidates = Vec::new();
+        let rules = Arc::new(IgnoreRules::default());
         for path in &config.paths {
-            collect_paths(Path::new(path), config, &[], &mut candidates)?;
+            collect_paths(Path::new(path), config, &rules, &mut candidates)?;
         }
         return Ok(candidates);
     }
@@ -491,7 +528,7 @@ fn collect_paths_parallel(config: &RunConfig) -> Result<Vec<PathBuf>, String> {
             .iter()
             .map(|path| WalkItem {
                 path: PathBuf::from(path),
-                rules: Arc::new(Vec::new()),
+                rules: Arc::new(IgnoreRules::default()),
             })
             .collect::<Vec<WalkItem>>(),
     ));
@@ -567,10 +604,8 @@ fn collect_one_path_parallel(
             .map_err(|err| format!("{}: {}", path.display(), err))?
             .filter_map(Result::ok)
             .collect::<Vec<_>>();
-        let mut rules = (*item.rules).clone();
-        read_ignore_files_from_entries(&path, &entries, config, &mut rules);
-        let rules = Arc::new(rules);
-        let has_directory_rules = rules.iter().any(|rule| rule.directory_only);
+        let rules = read_ignore_files_from_entries(&path, &entries, config, &item.rules);
+        let has_directory_rules = rules.has_directory_rules;
         let mut discovered = Vec::new();
         for entry in entries {
             let child = entry.path();
@@ -599,7 +634,7 @@ fn collect_one_path_parallel(
 fn collect_paths(
     path: &Path,
     config: &RunConfig,
-    rules: &[IgnoreRule],
+    rules: &Arc<IgnoreRules>,
     out: &mut Vec<PathBuf>,
 ) -> Result<(), String> {
     let metadata = fs::symlink_metadata(path)
@@ -615,13 +650,12 @@ fn collect_paths(
         }
     }
     if metadata.is_dir() {
-        let mut rules = rules.to_vec();
         let entries = fs::read_dir(path)
             .map_err(|err| format!("{}: {}", path.display(), err))?
             .filter_map(Result::ok)
             .collect::<Vec<_>>();
-        read_ignore_files_from_entries(path, &entries, config, &mut rules);
-        let has_directory_rules = rules.iter().any(|rule| rule.directory_only);
+        let rules = read_ignore_files_from_entries(path, &entries, config, rules);
+        let has_directory_rules = rules.has_directory_rules;
         let entries: Vec<PathBuf> = entries
             .into_iter()
             .filter_map(|entry| {
@@ -645,13 +679,13 @@ fn should_discover_child(
     entry: &fs::DirEntry,
     path: &Path,
     config: &RunConfig,
-    rules: &[IgnoreRule],
+    rules: &IgnoreRules,
     has_directory_rules: bool,
 ) -> bool {
     if is_excluded_dir(path, config) {
         return false;
     }
-    if rules.is_empty() {
+    if rules.rules.is_empty() {
         return true;
     }
     let is_dir = has_directory_rules
@@ -666,12 +700,12 @@ fn should_queue_file(
     path: &Path,
     metadata: &fs::Metadata,
     config: &RunConfig,
-    rules: &[IgnoreRule],
+    rules: &IgnoreRules,
 ) -> bool {
     if !(metadata.is_file() || (metadata.file_type().is_symlink() && config.include_symlinks)) {
         return false;
     }
-    if !rules.is_empty() && is_ignored_path(path, false, rules) {
+    if !rules.rules.is_empty() && is_ignored_path(path, false, rules) {
         return false;
     }
     let path_text = path.to_string_lossy();
@@ -729,14 +763,30 @@ fn is_suppressed_ignore_file(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn is_ignored_path(path: &Path, is_dir: bool, rules: &[IgnoreRule]) -> bool {
-    let mut ignored = false;
-    for rule in rules {
-        if ignore_rule_matches(rule, path, is_dir) {
-            ignored = !rule.negated;
+fn is_ignored_path(path: &Path, is_dir: bool, rules: &IgnoreRules) -> bool {
+    let mut matched = None::<usize>;
+    if let Some(name) = path.file_name().and_then(|name| name.to_str()) {
+        if let Some(indices) = rules.exact_file.get(name) {
+            matched = indices.last().copied();
+        }
+        for &index in &rules.wildcard_file {
+            let rule = &rules.rules[index];
+            if pattern_matches(rule, name) {
+                matched = Some(matched.map_or(index, |current| current.max(index)));
+            }
         }
     }
-    ignored
+
+    for &index in &rules.path_or_dir {
+        let rule = &rules.rules[index];
+        if ignore_rule_matches(rule, path, is_dir) {
+            matched = Some(matched.map_or(index, |current| current.max(index)));
+        }
+    }
+
+    matched
+        .map(|index| !rules.rules[index].negated)
+        .unwrap_or(false)
 }
 
 fn ignore_rule_matches(rule: &IgnoreRule, path: &Path, is_dir: bool) -> bool {
