@@ -322,6 +322,27 @@ fn missing_input_path_is_reported_like_original() {
 }
 
 #[test]
+fn invalid_not_match_regex_logs_original_style_error_and_continues() {
+    let out = Command::new(env!("CARGO_BIN_EXE_scc"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["--not-match", "[", "fixtures/simple"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stdout).contains("Rust"),
+        "stdout={}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("ERROR "), "stderr={stderr}");
+    assert!(
+        stderr.contains("error parsing regexp: missing closing ]: `[`"),
+        "stderr={stderr}"
+    );
+}
+
+#[test]
 fn debug_trace_and_verbose_flags_are_accepted() {
     let fixture = "fixtures/simple";
 

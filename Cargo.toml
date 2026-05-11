@@ -10,3 +10,4 @@ name = "scc"
 path = "src/main.rs"
 
 [dependencies]
+regex = "1.12.3"

@@ -40,6 +40,18 @@ fn exclude_file_dir_not_match_and_large_filters_work() {
     assert!(not_match.status.success());
     assert!(!String::from_utf8_lossy(&not_match.stdout).contains("drop.rs"));
 
+    let regex_not_match = Command::new(bin())
+        .args([
+            "--by-file",
+            "--not-match",
+            "drop\\.rs$",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(regex_not_match.status.success());
+    assert!(!String::from_utf8_lossy(&regex_not_match.stdout).contains("drop.rs"));
+
     let no_large = Command::new(bin())
         .args([
             "--by-file",
