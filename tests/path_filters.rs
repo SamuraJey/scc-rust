@@ -510,6 +510,49 @@ fn ignore_files_filter_paths_and_disable_flags_restore_each_source() {
 }
 
 #[test]
+fn gitignore_character_classes_and_escapes_match_original() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-gitignore-esc-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join(".gitignore"),
+        "file[0-9].rs\nspace\\ name.rs\n\\#literal.rs\n",
+    )
+    .unwrap();
+    fs::write(dir.join("file1.rs"), "fn digit() {}\n").unwrap();
+    fs::write(dir.join("filex.rs"), "fn keep() {}\n").unwrap();
+    fs::write(dir.join("space name.rs"), "fn spaced() {}\n").unwrap();
+    fs::write(dir.join("#literal.rs"), "fn hash() {}\n").unwrap();
+
+    let default = Command::new(bin())
+        .args(["--by-file", "-f", "csv", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(default.status.success());
+    let stdout = String::from_utf8_lossy(&default.stdout);
+    assert!(stdout.contains("filex.rs"), "stdout={stdout}");
+    assert!(!stdout.contains("file1.rs"), "stdout={stdout}");
+    assert!(!stdout.contains("space name.rs"), "stdout={stdout}");
+    assert!(!stdout.contains("#literal.rs"), "stdout={stdout}");
+
+    let disabled = Command::new(bin())
+        .args([
+            "--by-file",
+            "--no-gitignore",
+            "-f",
+            "csv",
+            dir.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(disabled.status.success());
+    let stdout = String::from_utf8_lossy(&disabled.stdout);
+    assert!(stdout.contains("file1.rs"), "stdout={stdout}");
+    assert!(stdout.contains("space name.rs"), "stdout={stdout}");
+    assert!(stdout.contains("#literal.rs"), "stdout={stdout}");
+}
+
+#[test]
 fn ignore_negation_reincludes_later_matching_paths() {
     let dir = std::env::temp_dir().join(format!("scc-rust-ignore-negation-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
