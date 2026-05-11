@@ -38,6 +38,9 @@ struct RunConfig {
     include_symlinks: bool,
     binary: bool,
     count_ignore: bool,
+    use_ignore: bool,
+    use_gitignore: bool,
+    use_scc_ignore: bool,
     no_duplicates: bool,
     uloc: bool,
     dryness: bool,
@@ -51,6 +54,23 @@ struct RunConfig {
     directory_walker_job_workers: usize,
     file_list_queue_size: usize,
     file_summary_job_queue_size: usize,
+}
+
+#[derive(Debug, Clone)]
+struct IgnoreRule {
+    base: PathBuf,
+    pattern: String,
+    negated: bool,
+    directory_only: bool,
+    anchored: bool,
+    has_slash: bool,
+    has_wildcard: bool,
+}
+
+#[derive(Debug, Clone)]
+struct WalkItem {
+    path: PathBuf,
+    rules: Arc<Vec<IgnoreRule>>,
 }
 
 impl Default for RunConfig {
@@ -95,6 +115,9 @@ impl Default for RunConfig {
             include_symlinks: false,
             binary: false,
             count_ignore: false,
+            use_ignore: true,
+            use_gitignore: true,
+            use_scc_ignore: true,
             no_duplicates: false,
             uloc: false,
             dryness: false,
@@ -182,6 +205,9 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             "--include-symlinks" => cfg.include_symlinks = true,
             "--binary" => cfg.binary = true,
             "--count-ignore" => cfg.count_ignore = true,
+            "--no-ignore" => cfg.use_ignore = false,
+            "--no-gitignore" => cfg.use_gitignore = false,
+            "--no-scc-ignore" => cfg.use_scc_ignore = false,
             "-d" | "--no-duplicates" => cfg.no_duplicates = true,
             "-z" | "--min-gen" => {
                 cfg.detect_generated = true;
@@ -374,11 +400,78 @@ fn parse_count_as(map: &mut HashMap<String, String>, value: &str) -> Result<(), 
     Ok(())
 }
 
+fn read_ignore_files_from_entries(
+    dir: &Path,
+    entries: &[fs::DirEntry],
+    config: &RunConfig,
+    rules: &mut Vec<IgnoreRule>,
+) {
+    for (enabled, name) in [
+        (config.use_gitignore, ".gitignore"),
+        (config.use_ignore, ".ignore"),
+        (config.use_scc_ignore, ".sccignore"),
+    ] {
+        if !enabled {
+            continue;
+        }
+        let Some(entry) = entries
+            .iter()
+            .find(|entry| entry.file_name().to_str() == Some(name))
+        else {
+            continue;
+        };
+        if entry
+            .file_type()
+            .map(|file_type| !file_type.is_file())
+            .unwrap_or(true)
+        {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(contents) = fs::read_to_string(path) else {
+            continue;
+        };
+        for line in contents.lines() {
+            if let Some(rule) = parse_ignore_rule(dir, line) {
+                rules.push(rule);
+            }
+        }
+    }
+}
+
+fn parse_ignore_rule(base: &Path, line: &str) -> Option<IgnoreRule> {
+    let mut pattern = line.trim();
+    if pattern.is_empty() || pattern.starts_with('#') {
+        return None;
+    }
+    let negated = pattern.starts_with('!');
+    if negated {
+        pattern = pattern[1..].trim();
+    }
+    let anchored = pattern.starts_with('/');
+    pattern = pattern.trim_start_matches('/');
+    let directory_only = pattern.ends_with('/');
+    pattern = pattern.trim_end_matches('/');
+    if pattern.is_empty() {
+        return None;
+    }
+    let pattern = pattern.replace('\\', "/");
+    Some(IgnoreRule {
+        base: base.to_path_buf(),
+        has_slash: pattern.contains('/'),
+        has_wildcard: pattern.bytes().any(|byte| matches!(byte, b'*' | b'?')),
+        pattern,
+        negated,
+        directory_only,
+        anchored,
+    })
+}
+
 fn collect_all_paths(config: &RunConfig) -> Result<Vec<PathBuf>, String> {
     if config.directory_walker_job_workers <= 1 {
         let mut candidates = Vec::new();
         for path in &config.paths {
-            collect_paths(Path::new(path), config, &mut candidates)?;
+            collect_paths(Path::new(path), config, &[], &mut candidates)?;
         }
         return Ok(candidates);
     }
@@ -392,8 +485,11 @@ fn collect_paths_parallel(config: &RunConfig) -> Result<Vec<PathBuf>, String> {
         config
             .paths
             .iter()
-            .map(PathBuf::from)
-            .collect::<Vec<PathBuf>>(),
+            .map(|path| WalkItem {
+                path: PathBuf::from(path),
+                rules: Arc::new(Vec::new()),
+            })
+            .collect::<Vec<WalkItem>>(),
     ));
     let pending = Arc::new(AtomicUsize::new(config.paths.len()));
     let output = Arc::new(Mutex::new(Vec::new()));
@@ -412,8 +508,8 @@ fn collect_paths_parallel(config: &RunConfig) -> Result<Vec<PathBuf>, String> {
                 break;
             }
 
-            let next_path = stack.lock().expect("path stack mutex poisoned").pop();
-            let Some(path) = next_path else {
+            let next_item = stack.lock().expect("path stack mutex poisoned").pop();
+            let Some(item) = next_item else {
                 if pending.load(Ordering::Acquire) == 0 {
                     break;
                 }
@@ -421,7 +517,7 @@ fn collect_paths_parallel(config: &RunConfig) -> Result<Vec<PathBuf>, String> {
                 continue;
             };
 
-            if let Err(err) = collect_one_path_parallel(&path, &config, &stack, &pending, &output) {
+            if let Err(err) = collect_one_path_parallel(item, &config, &stack, &pending, &output) {
                 *error.lock().expect("error mutex poisoned") = Some(err);
             }
             pending.fetch_sub(1, Ordering::Release);
@@ -443,11 +539,67 @@ fn collect_paths_parallel(config: &RunConfig) -> Result<Vec<PathBuf>, String> {
 }
 
 fn collect_one_path_parallel(
-    path: &Path,
+    item: WalkItem,
     config: &RunConfig,
-    stack: &Arc<Mutex<Vec<PathBuf>>>,
+    stack: &Arc<Mutex<Vec<WalkItem>>>,
     pending: &AtomicUsize,
     output: &Arc<Mutex<Vec<PathBuf>>>,
+) -> Result<(), String> {
+    let path = item.path;
+    let metadata = fs::symlink_metadata(&path)
+        .map_err(|_| format!("No such file or directory '{}'.", path.display()))?;
+    if metadata.file_type().is_symlink() {
+        if !config.include_symlinks {
+            return Ok(());
+        }
+        let target_metadata = fs::metadata(&path)
+            .map_err(|_| format!("No such file or directory '{}'.", path.display()))?;
+        if target_metadata.is_dir() {
+            return Ok(());
+        }
+    }
+    if metadata.is_dir() {
+        let entries = fs::read_dir(&path)
+            .map_err(|err| format!("{}: {}", path.display(), err))?
+            .filter_map(Result::ok)
+            .collect::<Vec<_>>();
+        let mut rules = (*item.rules).clone();
+        read_ignore_files_from_entries(&path, &entries, config, &mut rules);
+        let rules = Arc::new(rules);
+        let mut discovered = Vec::new();
+        for entry in entries {
+            let child = entry.path();
+            let is_dir = entry
+                .file_type()
+                .map(|file_type| file_type.is_dir())
+                .unwrap_or(false);
+            if !is_excluded_dir(&child, config) && !is_ignored_path(&child, is_dir, &rules) {
+                discovered.push(WalkItem {
+                    path: child,
+                    rules: Arc::clone(&rules),
+                });
+            }
+        }
+        if !discovered.is_empty() {
+            pending.fetch_add(discovered.len(), Ordering::Release);
+            stack
+                .lock()
+                .expect("path stack mutex poisoned")
+                .extend(discovered);
+        }
+        return Ok(());
+    }
+    if should_queue_file(&path, &metadata, config, &item.rules) {
+        output.lock().expect("output mutex poisoned").push(path);
+    }
+    Ok(())
+}
+
+fn collect_paths(
+    path: &Path,
+    config: &RunConfig,
+    rules: &[IgnoreRule],
+    out: &mut Vec<PathBuf>,
 ) -> Result<(), String> {
     let metadata = fs::symlink_metadata(path)
         .map_err(|_| format!("No such file or directory '{}'.", path.display()))?;
@@ -462,67 +614,45 @@ fn collect_one_path_parallel(
         }
     }
     if metadata.is_dir() {
-        let mut discovered = Vec::new();
-        for entry in fs::read_dir(path).map_err(|err| format!("{}: {}", path.display(), err))? {
-            let Ok(entry) = entry else {
-                continue;
-            };
-            let path = entry.path();
-            if !is_excluded_dir(&path, config) {
-                discovered.push(path);
-            }
-        }
-        if !discovered.is_empty() {
-            pending.fetch_add(discovered.len(), Ordering::Release);
-            stack
-                .lock()
-                .expect("path stack mutex poisoned")
-                .extend(discovered);
-        }
-        return Ok(());
-    }
-    if should_queue_file(path, &metadata, config) {
-        output
-            .lock()
-            .expect("output mutex poisoned")
-            .push(path.to_path_buf());
-    }
-    Ok(())
-}
-
-fn collect_paths(path: &Path, config: &RunConfig, out: &mut Vec<PathBuf>) -> Result<(), String> {
-    let metadata = fs::symlink_metadata(path)
-        .map_err(|_| format!("No such file or directory '{}'.", path.display()))?;
-    if metadata.file_type().is_symlink() {
-        if !config.include_symlinks {
-            return Ok(());
-        }
-        let target_metadata = fs::metadata(path)
-            .map_err(|_| format!("No such file or directory '{}'.", path.display()))?;
-        if target_metadata.is_dir() {
-            return Ok(());
-        }
-    }
-    if metadata.is_dir() {
-        let entries: Vec<PathBuf> = fs::read_dir(path)
+        let mut rules = rules.to_vec();
+        let entries = fs::read_dir(path)
             .map_err(|err| format!("{}: {}", path.display(), err))?
             .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter(|p| !is_excluded_dir(p, config))
+            .collect::<Vec<_>>();
+        read_ignore_files_from_entries(path, &entries, config, &mut rules);
+        let entries: Vec<PathBuf> = entries
+            .into_iter()
+            .filter_map(|entry| {
+                let child = entry.path();
+                let is_dir = entry
+                    .file_type()
+                    .map(|file_type| file_type.is_dir())
+                    .unwrap_or(false);
+                (!is_excluded_dir(&child, config) && !is_ignored_path(&child, is_dir, &rules))
+                    .then_some(child)
+            })
             .collect();
         for entry in entries {
-            collect_paths(&entry, config, out)?;
+            collect_paths(&entry, config, &rules, out)?;
         }
         return Ok(());
     }
-    if should_queue_file(path, &metadata, config) {
+    if should_queue_file(path, &metadata, config, rules) {
         out.push(path.to_path_buf());
     }
     Ok(())
 }
 
-fn should_queue_file(path: &Path, metadata: &fs::Metadata, config: &RunConfig) -> bool {
+fn should_queue_file(
+    path: &Path,
+    metadata: &fs::Metadata,
+    config: &RunConfig,
+    rules: &[IgnoreRule],
+) -> bool {
     if !(metadata.is_file() || (metadata.file_type().is_symlink() && config.include_symlinks)) {
+        return false;
+    }
+    if is_ignored_path(path, false, rules) {
         return false;
     }
     let path_text = path.to_string_lossy();
@@ -578,6 +708,132 @@ fn is_suppressed_ignore_file(path: &Path) -> bool {
             name == ".gitignore" || name == ".ignore"
         })
         .unwrap_or(false)
+}
+
+fn is_ignored_path(path: &Path, is_dir: bool, rules: &[IgnoreRule]) -> bool {
+    let mut ignored = false;
+    for rule in rules {
+        if ignore_rule_matches(rule, path, is_dir) {
+            ignored = !rule.negated;
+        }
+    }
+    ignored
+}
+
+fn ignore_rule_matches(rule: &IgnoreRule, path: &Path, is_dir: bool) -> bool {
+    if !rule.directory_only && !rule.anchored && !rule.has_slash {
+        return path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| pattern_matches(rule, name));
+    }
+
+    let Ok(relative) = path.strip_prefix(&rule.base) else {
+        return false;
+    };
+    let relative = path_to_slash(relative);
+    if relative.is_empty() {
+        return false;
+    }
+
+    if rule.directory_only {
+        return directory_rule_matches(rule, &relative, is_dir);
+    }
+
+    if rule.anchored || rule.has_slash {
+        return pattern_matches(rule, &relative);
+    }
+    false
+}
+
+fn directory_rule_matches(rule: &IgnoreRule, relative: &str, is_dir: bool) -> bool {
+    if rule.anchored || rule.has_slash {
+        if !rule.has_wildcard {
+            return relative == rule.pattern
+                || relative
+                    .strip_prefix(&rule.pattern)
+                    .is_some_and(|suffix| suffix.starts_with('/'));
+        }
+        let mut end = relative.len();
+        loop {
+            if pattern_matches(rule, &relative[..end]) {
+                return true;
+            }
+            let Some(next_end) = relative[..end].rfind('/') else {
+                return false;
+            };
+            end = next_end;
+        }
+    }
+
+    let mut components = relative.split('/').peekable();
+    while let Some(component) = components.next() {
+        let is_last = components.peek().is_none();
+        if pattern_matches(rule, component) && (is_dir || !is_last) {
+            return true;
+        }
+    }
+    false
+}
+
+fn path_to_slash(path: &Path) -> String {
+    let mut out = String::new();
+    for component in path
+        .components()
+        .filter_map(|component| component.as_os_str().to_str())
+        .filter(|component| !component.is_empty())
+    {
+        if !out.is_empty() {
+            out.push('/');
+        }
+        out.push_str(component);
+    }
+    out
+}
+
+fn wildcard_match(pattern: &str, text: &str) -> bool {
+    if !pattern.as_bytes().contains(&b'?') {
+        let mut stars = pattern.match_indices('*');
+        if let Some((star, _)) = stars.next() {
+            if stars.next().is_none() {
+                let (prefix, suffix) = pattern.split_at(star);
+                let suffix = &suffix[1..];
+                return text.len() >= prefix.len() + suffix.len()
+                    && text.starts_with(prefix)
+                    && text.ends_with(suffix);
+            }
+        }
+    }
+
+    let pattern = pattern.as_bytes();
+    let text = text.as_bytes();
+    let mut previous = vec![false; text.len() + 1];
+    previous[0] = true;
+
+    for &p in pattern {
+        let mut current = vec![false; text.len() + 1];
+        if p == b'*' {
+            current[0] = previous[0];
+        }
+        for i in 1..=text.len() {
+            current[i] = match p {
+                b'*' => previous[i] || current[i - 1],
+                b'?' => previous[i - 1],
+                _ => previous[i - 1] && p == text[i - 1],
+            };
+        }
+        previous = current;
+    }
+
+    previous[text.len()]
+}
+
+fn pattern_matches(rule: &IgnoreRule, text: &str) -> bool {
+    if rule.has_wildcard {
+        wildcard_match(&rule.pattern, text)
+    } else {
+        rule.pattern == text
+    }
 }
 
 fn process_candidates(paths: Vec<PathBuf>, config: &RunConfig) -> Result<Vec<FileStats>, String> {
