@@ -204,7 +204,7 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
         let arg = &args[i];
         match arg.as_str() {
             "-f" | "--format" => {
-                cfg.format = need_value(args, i, arg)?;
+                cfg.format = need_value(args, i, arg)?.to_ascii_lowercase();
                 i += 2;
                 continue;
             }
@@ -1197,21 +1197,40 @@ fn write_output(rendered: &str, output: Option<&str>) -> Result<(), String> {
 }
 
 fn write_format_multi(spec: &str, stats: &[FileStats], config: &RunConfig) -> Result<(), String> {
-    for item in spec.split(',').filter(|part| !part.is_empty()) {
-        let (fmt, target) = item
-            .split_once(':')
-            .ok_or_else(|| format!("invalid format-multi item: {item}"))?;
-        if !format::FORMATS.contains(&fmt) {
-            return Err(format!("invalid format: {fmt}"));
-        }
-        let rendered = format::render(stats, fmt, &config.sort_by, render_options(config))?;
-        if target == "stdout" {
+    let mut stdout = String::new();
+    for item in spec.split(',') {
+        let Some((fmt_raw, target)) = split_format_multi_item(item) else {
+            continue;
+        };
+        let fmt = fmt_raw.to_ascii_lowercase();
+        if fmt == "csv-stream" {
+            let rendered = format::render(stats, &fmt, &config.sort_by, render_options(config))?;
             print!("{rendered}");
+            continue;
+        }
+
+        let rendered = if format::FORMATS.contains(&fmt.as_str()) {
+            format::render(stats, &fmt, &config.sort_by, render_options(config))?
         } else {
-            fs::write(target, rendered).map_err(|err| err.to_string())?;
+            String::new()
+        };
+
+        if target == "stdout" {
+            stdout.push_str(&rendered);
+            stdout.push('\n');
+        } else if let Err(err) = fs::write(target, rendered) {
+            print!("{target} unable to be written to for format {fmt_raw}: {err}");
         }
     }
+    print!("{stdout}");
     Ok(())
+}
+
+fn split_format_multi_item(item: &str) -> Option<(&str, &str)> {
+    let mut parts = item.split(':');
+    let fmt = parts.next()?;
+    let target = parts.next()?;
+    parts.next().is_none().then_some((fmt, target))
 }
 
 fn render_options(config: &RunConfig) -> format::RenderOptions {
