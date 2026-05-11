@@ -29,6 +29,7 @@ struct Total {
     comments: usize,
     code: usize,
     complexity: usize,
+    weighted_complexity: f64,
     bytes: usize,
     uloc: usize,
     max_line_length: usize,
@@ -111,6 +112,7 @@ fn totals(files: &[FileStats], sort_by: &str) -> Vec<Total> {
         t.comments += f.comments;
         t.code += f.code;
         t.complexity += f.complexity;
+        t.weighted_complexity += complexity_weight(f.complexity, f.code);
         t.bytes += f.bytes;
         t.uloc += f.uloc;
         t.max_line_length = t.max_line_length.max(f.max_line_length);
@@ -135,21 +137,31 @@ fn render_tabular(
     let width = if wide { 109 } else { 79 };
     let mut s = String::with_capacity(files.len().saturating_mul(96) + totals.len() * 192 + 512);
     let sorted_by_file = options.by_file.then(|| sorted_files(files, sort_by));
+    let lang = env::var("LANG").unwrap_or_default();
 
     push_border(&mut s, width, &options);
     if wide {
-        s.push_str(
-            "Language                              Files     Lines   Blanks  Comments     Code Complexity Complexity/Lines\n",
-        );
+        s.push_str(&format!(
+            "{:<33} {:>9} {:>9} {:>8} {:>9} {:>8} {:>10} {:>16}\n",
+            "Language",
+            "Files",
+            "Lines",
+            "Blanks",
+            "Comments",
+            "Code",
+            "Complexity",
+            "Complexity/Lines"
+        ));
     } else {
-        s.push_str(
-            "Language                 Files     Lines   Blanks  Comments     Code Complexity\n",
-        );
+        s.push_str(&format!(
+            "{:<15} {:>9} {:>11} {:>9} {:>9} {:>10} {:>10}\n",
+            "Language", "Files", "Lines", "Blanks", "Comments", "Code", "Complexity"
+        ));
     }
     push_border(&mut s, width, &options);
 
     for t in &totals {
-        push_total_row(&mut s, t, wide);
+        push_total_row(&mut s, t, wide, &lang);
         if options.percent {
             push_percent_row(&mut s, t, &grand, wide);
         }
@@ -177,11 +189,11 @@ fn render_tabular(
     push_border(&mut s, width, &options);
     let mut total = grand;
     total.language = "Total".to_string();
-    push_total_row(&mut s, &total, wide);
+    push_total_row(&mut s, &total, wide, &lang);
     push_border(&mut s, width, &options);
     if !options.no_cocomo {
         push_cocomo(&mut s, total.code, &options);
-        if !options.no_size {
+        if !options.no_size && !wide {
             push_border(&mut s, width, &options);
         }
     }
@@ -194,29 +206,29 @@ fn render_tabular(
     s
 }
 
-fn push_total_row(s: &mut String, total: &Total, wide: bool) {
+fn push_total_row(s: &mut String, total: &Total, wide: bool, lang: &str) {
     if wide {
         s.push_str(&format!(
-            "{:<35} {:>6} {:>9} {:>8} {:>9} {:>8} {:>10} {:>16.2}\n",
-            total.language,
+            "{:<33} {:>9} {:>9} {:>8} {:>9} {:>8} {:>10} {:>16.2}\n",
+            truncate_for_original(&total.language, 22),
             total.files,
             total.lines,
             total.blanks,
             total.comments,
             total.code,
             total.complexity,
-            complexity_per_line(total.complexity, total.lines)
+            total.weighted_complexity
         ));
     } else {
         s.push_str(&format!(
-            "{:<22} {:>6} {:>9} {:>8} {:>9} {:>8} {:>10}\n",
-            total.language,
-            total.files,
-            total.lines,
-            total.blanks,
-            total.comments,
-            total.code,
-            total.complexity
+            "{:<15} {:>9} {:>11} {:>9} {:>9} {:>10} {:>10}\n",
+            truncate_for_original(&total.language, 15),
+            localized_usize(total.files, lang),
+            localized_usize(total.lines, lang),
+            localized_usize(total.blanks, lang),
+            localized_usize(total.comments, lang),
+            localized_usize(total.code, lang),
+            localized_usize(total.complexity, lang)
         ));
     }
 }
@@ -232,7 +244,7 @@ fn push_file_row(s: &mut String, file: &FileStats, wide: bool) {
             file.comments,
             file.code,
             file.complexity,
-            complexity_per_line(file.complexity, file.lines)
+            complexity_weight(file.complexity, file.code)
         ));
     } else {
         s.push_str(&format!(
@@ -253,10 +265,7 @@ fn push_percent_row(s: &mut String, total: &Total, grand: &Total, wide: bool) {
             percent(total.comments, grand.comments),
             percent(total.code, grand.code),
             percent(total.complexity, grand.complexity),
-            percent_ratio(
-                complexity_per_line(total.complexity, total.lines),
-                complexity_per_line(grand.complexity, grand.lines)
-            )
+            percent(total.complexity, grand.complexity)
         ));
     } else {
         s.push_str(&format!(
@@ -435,6 +444,7 @@ fn grand_total(totals: &[Total]) -> Total {
             acc.comments += total.comments;
             acc.code += total.code;
             acc.complexity += total.complexity;
+            acc.weighted_complexity += total.weighted_complexity;
             acc.bytes += total.bytes;
             acc.uloc += total.uloc;
             acc.max_line_length = acc.max_line_length.max(total.max_line_length);
@@ -447,11 +457,11 @@ fn grand_total(totals: &[Total]) -> Total {
     )
 }
 
-fn complexity_per_line(complexity: usize, lines: usize) -> f64 {
-    if lines == 0 {
+fn complexity_weight(complexity: usize, code: usize) -> f64 {
+    if code == 0 {
         0.0
     } else {
-        complexity as f64 / lines as f64
+        complexity as f64 / code as f64 * 100.0
     }
 }
 
@@ -460,14 +470,6 @@ fn percent(value: usize, total: usize) -> String {
         "0.0%".to_string()
     } else {
         format!("{:.1}%", value as f64 * 100.0 / total as f64)
-    }
-}
-
-fn percent_ratio(value: f64, total: f64) -> String {
-    if total == 0.0 {
-        "0.0%".to_string()
-    } else {
-        format!("{:.1}%", value * 100.0 / total)
     }
 }
 
@@ -1087,6 +1089,10 @@ fn localized_i64(value: i64, lang: &str) -> String {
     format!("{sign}{}", grouped.chars().rev().collect::<String>())
 }
 
+fn localized_usize(value: usize, lang: &str) -> String {
+    localized_i64(value as i64, lang)
+}
+
 fn localized_fixed2(value: f64, lang: &str) -> String {
     let value = format!("{value:.2}");
     if uses_grouping_decimal_comma(lang) {
@@ -1102,6 +1108,19 @@ fn uses_grouping_decimal_comma(lang: &str) -> bool {
         "ru" | "be" | "uk"
     )
 }
+
+fn truncate_for_original(value: &str, limit: usize) -> String {
+    if value.len() <= limit {
+        return value.to_string();
+    }
+    let prefix_len = limit.saturating_sub(1);
+    let mut end = prefix_len.min(value.len());
+    while !value.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}…", &value[..end])
+}
+
 fn esc(s: &str) -> String {
     s.replace('\\', "\\\\")
         .replace('"', "\\\"")
@@ -1146,5 +1165,18 @@ mod tests {
         assert_eq!(localized_fixed2(11.350_294, "ru_RU.UTF-8"), "11,35");
         assert_eq!(localized_i64(603_264, "C.UTF-8"), "603264");
         assert_eq!(localized_fixed2(11.350_294, "C.UTF-8"), "11.35");
+    }
+
+    #[test]
+    fn tabular_names_and_numbers_match_original_shapes() {
+        assert_eq!(
+            truncate_for_original("CloudFormation (JSON)", 15),
+            "CloudFormation…"
+        );
+        assert_eq!(
+            truncate_for_original("WebGPU Enhanced Shading Language", 22),
+            "WebGPU Enhanced Shadi…"
+        );
+        assert_eq!(localized_usize(61_602, "ru_RU.UTF-8"), "61\u{00a0}602");
     }
 }
