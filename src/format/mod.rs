@@ -1041,7 +1041,7 @@ fn cocomo_estimates_with_model(
     model: &CocomoModel,
 ) -> CocomoEstimate {
     let effort = model.a * (code as f64 / 1_000.0).powf(model.b) * options.eaf;
-    let schedule = model.c * effort.powf(model.d);
+    let schedule = model.c * (model.d * effort.ln()).exp();
     let people = if schedule > 0.0 {
         effort / schedule
     } else {
@@ -1081,4 +1081,24 @@ fn csv(s: &str) -> String {
 
 fn csv_always(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "\"\""))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cocomo_json2_float_strings_match_original_examples_fixture() {
+        let options = RenderOptions {
+            avg_wage: 56_286,
+            overhead: 2.4,
+            eaf: 1.0,
+            cocomo_project_type: "organic".to_string(),
+            ..RenderOptions::default()
+        };
+        let estimates = cocomo_estimates(19_261, &options);
+        assert_eq!(json_float(estimates.cost), "603264.9578102321");
+        assert_eq!(json_float(estimates.schedule), "11.35029460732855");
+        assert_eq!(json_float(estimates.people), "4.721901032234935");
+    }
 }
