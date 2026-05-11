@@ -19,6 +19,12 @@ struct RunConfig {
     include_ext: HashSet<String>,
     exclude_ext: HashSet<String>,
     count_as: HashMap<String, String>,
+    exclude_file: HashSet<String>,
+    exclude_dir: HashSet<String>,
+    not_match: Vec<String>,
+    no_large: bool,
+    large_line_count: usize,
+    large_byte_count: usize,
 }
 
 impl Default for RunConfig {
@@ -34,6 +40,25 @@ impl Default for RunConfig {
             include_ext: HashSet::new(),
             exclude_ext: HashSet::new(),
             count_as: HashMap::new(),
+            exclude_file: [
+                "package-lock.json",
+                "Cargo.lock",
+                "yarn.lock",
+                "pubspec.lock",
+                "Podfile.lock",
+                "pnpm-lock.yaml",
+            ]
+            .into_iter()
+            .map(str::to_string)
+            .collect(),
+            exclude_dir: [".git", ".hg", ".svn", "target"]
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+            not_match: Vec::new(),
+            no_large: false,
+            large_line_count: 40_000,
+            large_byte_count: 1_000_000,
         }
     }
 }
@@ -97,11 +122,38 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
                 i += 2;
                 continue;
             }
+            "-n" | "--exclude-file" => {
+                extend_name_set(&mut cfg.exclude_file, &need_value(args, i, arg)?);
+                i += 2;
+                continue;
+            }
+            "--exclude-dir" => {
+                extend_name_set(&mut cfg.exclude_dir, &need_value(args, i, arg)?);
+                i += 2;
+                continue;
+            }
+            "-M" | "--not-match" => {
+                cfg.not_match.push(need_value(args, i, arg)?);
+                i += 2;
+                continue;
+            }
+            "--no-large" => cfg.no_large = true,
+            "--large-line-count" => {
+                cfg.large_line_count = need_value(args, i, arg)?
+                    .parse()
+                    .map_err(|_| format!("invalid value for {arg}"))?;
+                i += 2;
+                continue;
+            }
+            "--large-byte-count" => {
+                cfg.large_byte_count = need_value(args, i, arg)?
+                    .parse()
+                    .map_err(|_| format!("invalid value for {arg}"))?;
+                i += 2;
+                continue;
+            }
             "-s"
             | "--sort"
-            | "-n"
-            | "--exclude-file"
-            | "--exclude-dir"
             | "--file-gc-count"
             | "--file-list-queue-size"
             | "--file-process-job-workers"
@@ -114,10 +166,6 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             | "--size-unit"
             | "--generated-markers"
             | "--min-gen-line-length"
-            | "-M"
-            | "--not-match"
-            | "--large-line-count"
-            | "--large-byte-count"
             | "--sql-project"
             | "--remap-unknown"
             | "--remap-all"
@@ -163,6 +211,15 @@ fn extend_ext_set(set: &mut HashSet<String>, value: &str) {
     );
 }
 
+fn extend_name_set(set: &mut HashSet<String>, value: &str) {
+    set.extend(
+        value
+            .split(',')
+            .map(|item| item.trim().to_string())
+            .filter(|item| !item.is_empty()),
+    );
+}
+
 fn parse_count_as(map: &mut HashMap<String, String>, value: &str) -> Result<(), String> {
     for item in value.split(',').filter(|item| !item.trim().is_empty()) {
         let (ext, lang) = item
@@ -184,7 +241,7 @@ fn collect(path: &Path, config: &RunConfig, out: &mut Vec<FileStats>) -> Result<
             .map_err(|err| format!("{}: {}", path.display(), err))?
             .filter_map(Result::ok)
             .map(|entry| entry.path())
-            .filter(|p| !is_default_excluded(p))
+            .filter(|p| !is_excluded_dir(p, config))
             .collect();
         entries.sort();
         for entry in entries {
@@ -193,6 +250,21 @@ fn collect(path: &Path, config: &RunConfig, out: &mut Vec<FileStats>) -> Result<
         return Ok(());
     }
     if metadata.is_file() {
+        let path_text = path.to_string_lossy();
+        if config
+            .not_match
+            .iter()
+            .any(|needle| path_text.contains(needle))
+        {
+            return Ok(());
+        }
+        if path
+            .file_name()
+            .and_then(|x| x.to_str())
+            .is_some_and(|name| config.exclude_file.contains(name))
+        {
+            return Ok(());
+        }
         let ext = path
             .extension()
             .and_then(|x| x.to_str())
@@ -205,6 +277,12 @@ fn collect(path: &Path, config: &RunConfig, out: &mut Vec<FileStats>) -> Result<
             return Ok(());
         }
         let contents = fs::read_to_string(path).unwrap_or_default();
+        if config.no_large
+            && (contents.len() > config.large_byte_count
+                || contents.lines().count() > config.large_line_count)
+        {
+            return Ok(());
+        }
         let lang = config
             .count_as
             .get(&ext)
@@ -222,11 +300,10 @@ fn collect(path: &Path, config: &RunConfig, out: &mut Vec<FileStats>) -> Result<
     Ok(())
 }
 
-fn is_default_excluded(path: &Path) -> bool {
-    matches!(
-        path.file_name().and_then(|x| x.to_str()),
-        Some(".git" | ".hg" | ".svn" | "target")
-    )
+fn is_excluded_dir(path: &Path, config: &RunConfig) -> bool {
+    path.file_name()
+        .and_then(|x| x.to_str())
+        .is_some_and(|name| config.exclude_dir.contains(name))
 }
 
 fn write_output(rendered: &str, output: Option<&str>) -> Result<(), String> {

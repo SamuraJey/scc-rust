@@ -213,22 +213,22 @@ pub fn run(mut argv: Vec<String>) -> i32 {
 }
 
 fn expand_at_file(argv: Vec<String>) -> Vec<String> {
-    if argv.len() == 2 && argv[1].starts_with('@') {
-        let path = argv[1].trim_start_matches('@');
-        match fs::read_to_string(path) {
-            Ok(contents) => {
-                let mut expanded = vec![argv[0].clone()];
-                expanded.extend(contents.split('\n').map(|line| line.trim().to_string()));
-                expanded
+    let mut expanded = Vec::new();
+    for (index, arg) in argv.into_iter().enumerate() {
+        if index > 0 && arg.starts_with('@') {
+            let path = arg.trim_start_matches('@');
+            match fs::read_to_string(path) {
+                Ok(contents) => expanded.extend(contents.split_whitespace().map(str::to_string)),
+                Err(err) => {
+                    println!("Error reading flags from a file: {}", err);
+                    std::process::exit(1);
+                }
             }
-            Err(err) => {
-                println!("Error reading flags from a file: {}", err);
-                std::process::exit(1);
-            }
+        } else {
+            expanded.push(arg);
         }
-    } else {
-        argv
     }
+    expanded
 }
 
 fn print_help() {
