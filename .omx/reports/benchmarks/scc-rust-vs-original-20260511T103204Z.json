@@ -1,0 +1,804 @@
+{
+  "created_at_utc": "20260511T103204Z",
+  "method": {
+    "order": "alternating original/rust by repetition",
+    "repetitions": 3,
+    "stdout": "DEVNULL for timing; captured once for json-summary comparison",
+    "timeout_s": 180
+  },
+  "original": {
+    "path": null
+  },
+  "repo": "/home/samuraj/Documents/code/scc",
+  "targets": [
+    {
+      "du_sh": "156K",
+      "files": 28,
+      "name": "small-rust-src",
+      "path": "scc-rust/src",
+      "scenarios": [
+        {
+          "flags": [
+            "--ci"
+          ],
+          "name": "default",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.003913696999006788
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0031415520006703446
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0028559919992403593
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0018449190010869643
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.001868326999101555
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.002121653000358492
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.003913696999006788,
+              "mean_s": 0.003303746999639164,
+              "median_s": 0.0031415520006703446,
+              "min_s": 0.0028559919992403593,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 0.002121653000358492,
+              "mean_s": 0.0019449663335156704,
+              "median_s": 0.001868326999101555,
+              "min_s": 0.0018449190010869643,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 1.6814786716570818,
+            "rust_vs_original_ratio": 0.5947146501801948
+          }
+        },
+        {
+          "flags": [
+            "--ci",
+            "-c"
+          ],
+          "name": "no-complexity",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.002931785000328091
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.003081085000303574
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0031467790013266494
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0014301629998954013
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.00134790999982215
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0015339350011345232
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.0031467790013266494,
+              "mean_s": 0.003053216333986105,
+              "median_s": 0.003081085000303574,
+              "min_s": 0.002931785000328091,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 0.0015339350011345232,
+              "mean_s": 0.0014373360002840248,
+              "median_s": 0.0014301629998954013,
+              "min_s": 0.00134790999982215,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 2.154359328642202,
+            "rust_vs_original_ratio": 0.4641751200484537
+          }
+        },
+        {
+          "flags": [
+            "--ci",
+            "-f",
+            "json"
+          ],
+          "json_compare": {
+            "original": {
+              "blank": 59,
+              "bytes": 44665,
+              "bytes_out": 182,
+              "code": 1416,
+              "comments": 0,
+              "complexity": 121,
+              "files": 28,
+              "language_sample": [
+                "Rust"
+              ],
+              "languages": 1,
+              "lines": 1475,
+              "sha256": "cd022ed69c82c3600b0e2fe4db13856db2f98e3d0c5283decb55b651f22428b0"
+            },
+            "original_status": 0,
+            "rust": {
+              "blank": 66,
+              "bytes": 44665,
+              "bytes_out": 121,
+              "code": 1397,
+              "comments": 12,
+              "complexity": 149,
+              "files": 28,
+              "language_sample": [
+                "Rust"
+              ],
+              "languages": 1,
+              "lines": 1475,
+              "sha256": "24850e4760503e5b089f7998681f1c9018a5a4c418e922bb9f2c98fe0107acf7"
+            },
+            "rust_status": 0,
+            "stderr": {
+              "original": "",
+              "rust": ""
+            }
+          },
+          "name": "json-summary",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.002895745999921928
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.003160701999149751
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0031311580005422
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0017458190013712738
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0015962050001689931
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0017563640012667747
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.003160701999149751,
+              "mean_s": 0.0030625353332046266,
+              "median_s": 0.0031311580005422,
+              "min_s": 0.002895745999921928,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 0.0017563640012667747,
+              "mean_s": 0.0016994626676023472,
+              "median_s": 0.0017458190013712738,
+              "min_s": 0.0015962050001689931,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 1.7935181127498303,
+            "rust_vs_original_ratio": 0.5575633682710879
+          }
+        }
+      ]
+    },
+    {
+      "du_sh": "1.8M",
+      "files": 150,
+      "name": "broad-examples-language",
+      "path": "examples/language",
+      "scenarios": [
+        {
+          "flags": [
+            "--ci"
+          ],
+          "name": "default",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.015119314999537892
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.013035732001299039
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.013198867000028258
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.002986533001603675
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0028407859990693396
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.003853021000395529
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.015119314999537892,
+              "mean_s": 0.013784638000288396,
+              "median_s": 0.013198867000028258,
+              "min_s": 0.013035732001299039,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 0.003853021000395529,
+              "mean_s": 0.003226780000356181,
+              "median_s": 0.002986533001603675,
+              "min_s": 0.0028407859990693396,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 4.419461292723327,
+            "rust_vs_original_ratio": 0.22627192179429348
+          }
+        },
+        {
+          "flags": [
+            "--ci",
+            "-c"
+          ],
+          "name": "no-complexity",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.010533104001297033
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.009918953999658697
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.009542011999656097
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.003003629999511759
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.002863822999643162
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0035552280005504144
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.010533104001297033,
+              "mean_s": 0.009998023333537276,
+              "median_s": 0.009918953999658697,
+              "min_s": 0.009542011999656097,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 0.0035552280005504144,
+              "mean_s": 0.003140893666568445,
+              "median_s": 0.003003629999511759,
+              "min_s": 0.002863822999643162,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 3.3023221905730824,
+            "rust_vs_original_ratio": 0.3028172123406471
+          }
+        },
+        {
+          "flags": [
+            "--ci",
+            "-f",
+            "json"
+          ],
+          "json_compare": {
+            "original": {
+              "blank": 10965,
+              "bytes": 1318152,
+              "bytes_out": 24319,
+              "code": 19208,
+              "comments": 37585,
+              "complexity": 2127,
+              "files": 142,
+              "language_sample": [
+                "Clipper",
+                "Makefile",
+                "ABNF",
+                "AWK",
+                "Alchemist",
+                "Algol 68",
+                "Alloy",
+                "Amber",
+                "Apex",
+                "ArkTs",
+                "Arturo",
+                "Astro"
+              ],
+              "languages": 140,
+              "lines": 67758,
+              "sha256": "f8465fc5d8439d0e3f85068c66f1d602eccf05c17f9948361e7a87fe3130f5ae"
+            },
+            "original_status": 0,
+            "rust": {
+              "blank": 73,
+              "bytes": 18079,
+              "bytes_out": 1070,
+              "code": 640,
+              "comments": 49,
+              "complexity": 34,
+              "files": 10,
+              "language_sample": [
+                "C",
+                "C Header",
+                "C++",
+                "Go",
+                "JSON",
+                "Java",
+                "JavaScript",
+                "Python",
+                "TOML",
+                "TypeScript"
+              ],
+              "languages": 10,
+              "lines": 762,
+              "sha256": "c33ebbfc0da6e8715e86a0d6f40fa6f72d1956daea484fd19dde919b568ca764"
+            },
+            "rust_status": 0,
+            "stderr": {
+              "original": "",
+              "rust": ""
+            }
+          },
+          "name": "json-summary",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.015069518998643616
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.014650320999862743
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.014392633000170463
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0034678129995882045
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.002879195000787149
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.003399815999728162
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.015069518998643616,
+              "mean_s": 0.014704157666225607,
+              "median_s": 0.014650320999862743,
+              "min_s": 0.014392633000170463,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 0.0034678129995882045,
+              "mean_s": 0.0032489413333678385,
+              "median_s": 0.003399815999728162,
+              "min_s": 0.002879195000787149,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 4.309151142601286,
+            "rust_vs_original_ratio": 0.23206426669832111
+          }
+        }
+      ]
+    },
+    {
+      "du_sh": "2.0G",
+      "files": 93628,
+      "name": "large-linux",
+      "path": "linux",
+      "scenarios": [
+        {
+          "flags": [
+            "--ci"
+          ],
+          "name": "default",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 1.0913642760006041
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 1.0799977770002442
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 1.0558352589996503
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 5.070355933999963
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 5.07114907399955
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 5.263736219998464
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 1.0913642760006041,
+              "mean_s": 1.0757324373334995,
+              "median_s": 1.0799977770002442,
+              "min_s": 1.0558352589996503,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 5.263736219998464,
+              "mean_s": 5.135080409332659,
+              "median_s": 5.07114907399955,
+              "min_s": 5.070355933999963,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 0.21296904532693298,
+            "rust_vs_original_ratio": 4.695518066791728
+          }
+        },
+        {
+          "flags": [
+            "--ci",
+            "-c"
+          ],
+          "name": "no-complexity",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.7938320730008854
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.8021239769987005
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.7924133359992993
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 3.3445050310001534
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 3.362114872999882
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 3.366835764998541
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.8021239769987005,
+              "mean_s": 0.7961231286662951,
+              "median_s": 0.7938320730008854,
+              "min_s": 0.7924133359992993,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 3.366835764998541,
+              "mean_s": 3.357818556332859,
+              "median_s": 3.362114872999882,
+              "min_s": 3.3445050310001534,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 0.23611093106184694,
+            "rust_vs_original_ratio": 4.235297347322136
+          }
+        },
+        {
+          "flags": [
+            "--ci",
+            "-f",
+            "json"
+          ],
+          "json_compare": {
+            "original": {
+              "blank": 5269666,
+              "bytes": 1566343329,
+              "bytes_out": 9452,
+              "code": 31997374,
+              "comments": 4739024,
+              "complexity": 2657990,
+              "files": 88112,
+              "language_sample": [
+                "C",
+                "C Header",
+                "Device Tree",
+                "YAML",
+                "ReStructuredText",
+                "Makefile",
+                "Assembly",
+                "Shell",
+                "JSON",
+                "Plain Text",
+                "Python",
+                "Rust"
+              ],
+              "languages": 51,
+              "lines": 42006064,
+              "sha256": "8f3cd9514892e7252fa1a95e98898ab3382e74021d7483c1bcf754d805695491"
+            },
+            "original_status": 0,
+            "rust": {
+              "blank": 4566168,
+              "bytes": 1439368063,
+              "bytes_out": 1043,
+              "code": 21685672,
+              "comments": 11203281,
+              "complexity": 445955,
+              "files": 64988,
+              "language_sample": [
+                "C",
+                "C Header",
+                "C++",
+                "JSON",
+                "Markdown",
+                "Python",
+                "Rust",
+                "TOML"
+              ],
+              "languages": 8,
+              "lines": 37455121,
+              "sha256": "a940678bc00029499dfe9eff01873d7ad91bf80f19b26a87047526796819cd69"
+            },
+            "rust_status": 0,
+            "stderr": {
+              "original": "",
+              "rust": ""
+            }
+          },
+          "name": "json-summary",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 1.1740094520009734
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 1.1466044930002681
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 1.175181855000119
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 5.275329834001241
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 5.18981486300072
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 5.199859885999103
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 1.175181855000119,
+              "mean_s": 1.1652652666671202,
+              "median_s": 1.1740094520009734,
+              "min_s": 1.1466044930002681,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 5.275329834001241,
+              "mean_s": 5.221668194333688,
+              "median_s": 5.199859885999103,
+              "min_s": 5.18981486300072,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 0.22577713202658703,
+            "rust_vs_original_ratio": 4.429146526151471
+          }
+        }
+      ]
+    }
+  ],
+  "tools": {
+    "cpu": [
+      "18",
+      "Intel(R) Core(TM) Ultra 5 125H"
+    ],
+    "rust_path": "/home/samuraj/Documents/code/scc/scc-rust/target/release/scc",
+    "rust_version": "scc version 3.7.0",
+    "scc_path": "/usr/bin/scc",
+    "scc_version": "scc version 3.7.0"
+  }
+}

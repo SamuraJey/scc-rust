@@ -1,0 +1,627 @@
+{
+  "binaries": {
+    "original": {
+      "cmd": "scc",
+      "version": "scc version 3.7.0"
+    },
+    "rust": {
+      "cmd": "/home/samuraj/Documents/code/scc/scc-rust/target/release/scc",
+      "version": "scc version 3.7.0"
+    }
+  },
+  "cases": [
+    {
+      "args": [
+        "--languages"
+      ],
+      "kind": "languages",
+      "name": "languages-list",
+      "reps": 10,
+      "rust_vs_original_median_delta_s": -0.0025243780000892,
+      "rust_vs_original_median_ratio": 0.3812990089100935,
+      "tools": {
+        "original": {
+          "cmd": "scc --languages",
+          "names_count": 358,
+          "names_sample": [
+            "ABAP (abap)",
+            "ABNF (abnf)",
+            "APL (apl,aplf,apln,aplc,dyalog)",
+            "ASP (asa,asp)",
+            "ASP.NET (asax,ascx,asmx,aspx,master,sitemap,webinfo)",
+            "ATS (dats,sats,ats,hats)",
+            "AWK (awk)",
+            "ActionScript (as)",
+            "Ada (ada,adb,ads,pad)",
+            "Agda (agda)",
+            "Alchemist (crn)",
+            "Alex (x)",
+            "Algol 68 (a68)",
+            "Alloy (als)",
+            "Amber (ab)",
+            "Android Interface Definition Language (aidl)",
+            "Apex (apex,trigger)",
+            "AppleScript (applescript)",
+            "ArkTs (ets)",
+            "Arturo (art)"
+          ],
+          "summary": {
+            "languages": 358
+          },
+          "timing": {
+            "mean_s": 0.004025643999921158,
+            "median_s": 0.004080126000189921,
+            "min_s": 0.003514756999720703,
+            "runs_s": [
+              0.004076376000739401,
+              0.004240692000166746,
+              0.004194287001155317,
+              0.003514756999720703,
+              0.004031918999316986,
+              0.004150823999225395,
+              0.003828766999504296,
+              0.0038115320003271336,
+              0.004323409999415162,
+              0.004083875999640441
+            ],
+            "stdev_s": 0.0002428156211587123
+          }
+        },
+        "rust": {
+          "cmd": "/home/samuraj/Documents/code/scc/scc-rust/target/release/scc --languages",
+          "names_count": 364,
+          "names_sample": [
+            "ABAP (abap)",
+            "ABNF (abnf)",
+            "APL (apl,aplf,apln,aplc,dyalog)",
+            "ASP (asa,asp)",
+            "ASP.NET (asax,ascx,asmx,aspx,master,sitemap,webinfo)",
+            "ATS (dats,sats,ats,hats)",
+            "AWK (awk)",
+            "ActionScript (as)",
+            "Ada (ada,adb,ads,pad)",
+            "Agda (agda)",
+            "Alchemist (crn)",
+            "Alex (x)",
+            "Algol 68 (a68)",
+            "Alloy (als)",
+            "Amber (ab)",
+            "Android Interface Definition Language (aidl)",
+            "Apex (apex,trigger)",
+            "AppleScript (applescript)",
+            "ArkTs (ets)",
+            "Arturo (art)"
+          ],
+          "summary": {
+            "languages": 364
+          },
+          "timing": {
+            "mean_s": 0.0015646862999346921,
+            "median_s": 0.0015557480001007207,
+            "min_s": 0.0013199820004956564,
+            "runs_s": [
+              0.0017195979999087285,
+              0.0017382070000167005,
+              0.0015808640000614105,
+              0.0015140069990593474,
+              0.0014996350000728853,
+              0.0015587199995934498,
+              0.0017963559985219035,
+              0.0015527760006079916,
+              0.0013199820004956564,
+              0.0013667180010088487
+            ],
+            "stdev_s": 0.0001542324335522183
+          }
+        }
+      },
+      "warmups": 2
+    },
+    {
+      "args": [
+        "-f",
+        "json",
+        "examples/language"
+      ],
+      "kind": "json",
+      "name": "examples-language-json",
+      "reps": 7,
+      "rust_vs_original_median_delta_s": 0.008710283002073993,
+      "rust_vs_original_median_ratio": 1.4487922292278195,
+      "tools": {
+        "original": {
+          "cmd": "scc -f json examples/language",
+          "names_count": 140,
+          "names_sample": [
+            "ABNF",
+            "AWK",
+            "Alchemist",
+            "Algol 68",
+            "Alloy",
+            "Amber",
+            "Apex",
+            "ArkTs",
+            "Arturo",
+            "Astro",
+            "BASH",
+            "Bean",
+            "Bicep",
+            "Bitbucket Pipeline",
+            "Blueprint",
+            "Boo",
+            "Bosque",
+            "Bru",
+            "C",
+            "C Header"
+          ],
+          "summary": {
+            "blank": 10965,
+            "bytes": 1318152,
+            "code": 19208,
+            "comment": 37585,
+            "complexity": 2127,
+            "files": 142,
+            "languages": 140,
+            "lines": 67758,
+            "uloc": 0
+          },
+          "timing": {
+            "mean_s": 0.019760461285581447,
+            "median_s": 0.01940827499856823,
+            "min_s": 0.014297091998741962,
+            "runs_s": [
+              0.0214235750008811,
+              0.016783082999609178,
+              0.027333300000464078,
+              0.021324401999663678,
+              0.01940827499856823,
+              0.014297091998741962,
+              0.017753502001141896
+            ],
+            "stdev_s": 0.004191754806782904
+          }
+        },
+        "rust": {
+          "cmd": "/home/samuraj/Documents/code/scc/scc-rust/target/release/scc -f json examples/language",
+          "names_count": 147,
+          "names_sample": [
+            "ABNF",
+            "AWK",
+            "Alchemist",
+            "Algol 68",
+            "Alloy",
+            "Amber",
+            "Apex",
+            "ArkTs",
+            "Arturo",
+            "Astro",
+            "BASH",
+            "Bean",
+            "Bicep",
+            "Bitbucket Pipeline",
+            "Blueprint",
+            "Boo",
+            "Bosque",
+            "Bru",
+            "C",
+            "C Header"
+          ],
+          "summary": {
+            "blank": 10983,
+            "bytes": 1322431,
+            "code": 19262,
+            "comment": 37680,
+            "complexity": 2405,
+            "files": 150,
+            "languages": 147,
+            "lines": 67925,
+            "uloc": 0
+          },
+          "timing": {
+            "mean_s": 0.030781393428437047,
+            "median_s": 0.028118558000642224,
+            "min_s": 0.027894913000636734,
+            "runs_s": [
+              0.03865295899959165,
+              0.03577624299941817,
+              0.027894913000636734,
+              0.028015367999614682,
+              0.028118558000642224,
+              0.02811345599911874,
+              0.02889825700003712
+            ],
+            "stdev_s": 0.0044841855106014265
+          }
+        }
+      },
+      "warmups": 1
+    },
+    {
+      "args": [
+        "-f",
+        "json",
+        "examples"
+      ],
+      "kind": "json",
+      "name": "examples-json",
+      "reps": 7,
+      "rust_vs_original_median_delta_s": 0.039294419999350794,
+      "rust_vs_original_median_ratio": 2.6694309656094104,
+      "tools": {
+        "original": {
+          "cmd": "scc -f json examples",
+          "names_count": 155,
+          "names_sample": [
+            "ABNF",
+            "AWK",
+            "Alchemist",
+            "Algol 68",
+            "Alloy",
+            "Amber",
+            "Apex",
+            "ArkTs",
+            "Arturo",
+            "Astro",
+            "BASH",
+            "Bean",
+            "Bicep",
+            "Bitbucket Pipeline",
+            "Blueprint",
+            "Boo",
+            "Bosque",
+            "Bru",
+            "C",
+            "C Header"
+          ],
+          "summary": {
+            "blank": 12061,
+            "bytes": 2548788,
+            "code": 23785,
+            "comment": 38689,
+            "complexity": 2929,
+            "files": 226,
+            "languages": 155,
+            "lines": 74535,
+            "uloc": 0
+          },
+          "timing": {
+            "mean_s": 0.023786491142995407,
+            "median_s": 0.023537613000371493,
+            "min_s": 0.02057504200092808,
+            "runs_s": [
+              0.02057504200092808,
+              0.024252138999145245,
+              0.023112214999855496,
+              0.02544788100021833,
+              0.023537613000371493,
+              0.0265641299993149,
+              0.023016418001134298
+            ],
+            "stdev_s": 0.001919866691671603
+          }
+        },
+        "rust": {
+          "cmd": "/home/samuraj/Documents/code/scc/scc-rust/target/release/scc -f json examples",
+          "names_count": 163,
+          "names_sample": [
+            "ABNF",
+            "AWK",
+            "Alchemist",
+            "Algol 68",
+            "Alloy",
+            "Amber",
+            "Apex",
+            "ArkTs",
+            "Arturo",
+            "Astro",
+            "BASH",
+            "Bean",
+            "Bicep",
+            "Bitbucket Pipeline",
+            "Blueprint",
+            "Boo",
+            "Bosque",
+            "Bru",
+            "C",
+            "C Header"
+          ],
+          "summary": {
+            "blank": 12080,
+            "bytes": 2553157,
+            "code": 23835,
+            "comment": 38791,
+            "complexity": 5795,
+            "files": 238,
+            "languages": 163,
+            "lines": 74706,
+            "uloc": 0
+          },
+          "timing": {
+            "mean_s": 0.06262480657148574,
+            "median_s": 0.06283203299972229,
+            "min_s": 0.05583620800098288,
+            "runs_s": [
+              0.06500942700040468,
+              0.06302442800006247,
+              0.06283203299972229,
+              0.07416469400050119,
+              0.06046230199899583,
+              0.05704455399973085,
+              0.05583620800098288
+            ],
+            "stdev_s": 0.006068481027477881
+          }
+        }
+      },
+      "warmups": 1
+    },
+    {
+      "args": [
+        "-f",
+        "json",
+        "-i",
+        "c,h",
+        "linux"
+      ],
+      "kind": "json",
+      "name": "linux-c-h-json",
+      "reps": 3,
+      "rust_vs_original_median_delta_s": 16.149280185998578,
+      "rust_vs_original_median_ratio": 15.529614432089488,
+      "tools": {
+        "original": {
+          "cmd": "scc -f json -i c,h linux",
+          "names_count": 2,
+          "names_sample": [
+            "C",
+            "C Header"
+          ],
+          "summary": {
+            "blank": 4545975,
+            "bytes": 1405359070,
+            "code": 27675192,
+            "comment": 4473910,
+            "complexity": 2610632,
+            "files": 63328,
+            "languages": 2,
+            "lines": 36695077,
+            "uloc": 0
+          },
+          "timing": {
+            "mean_s": 1.1175894483330922,
+            "median_s": 1.1114734160000808,
+            "min_s": 1.100157278999177,
+            "runs_s": [
+              1.1411376500000188,
+              1.100157278999177,
+              1.1114734160000808
+            ],
+            "stdev_s": 0.021163697466782365
+          }
+        },
+        "rust": {
+          "cmd": "/home/samuraj/Documents/code/scc/scc-rust/target/release/scc -f json -i c,h linux",
+          "names_count": 2,
+          "names_sample": [
+            "C",
+            "C Header"
+          ],
+          "summary": {
+            "blank": 4531678,
+            "bytes": 1402868793,
+            "code": 27606365,
+            "comment": 4463977,
+            "complexity": 2734084,
+            "files": 63220,
+            "languages": 2,
+            "lines": 36602020,
+            "uloc": 0
+          },
+          "timing": {
+            "mean_s": 17.39627313766626,
+            "median_s": 17.26075360199866,
+            "min_s": 17.24907675400027,
+            "runs_s": [
+              17.678989056999853,
+              17.26075360199866,
+              17.24907675400027
+            ],
+            "stdev_s": 0.24490876970470693
+          }
+        }
+      },
+      "warmups": 1
+    },
+    {
+      "args": [
+        "-f",
+        "json",
+        "-c",
+        "-i",
+        "c,h",
+        "linux"
+      ],
+      "kind": "json",
+      "name": "linux-c-h-no-complexity-json",
+      "reps": 3,
+      "rust_vs_original_median_delta_s": 3.0910307699996338,
+      "rust_vs_original_median_ratio": 4.612949866297947,
+      "tools": {
+        "original": {
+          "cmd": "scc -f json -c -i c,h linux",
+          "names_count": 2,
+          "names_sample": [
+            "C",
+            "C Header"
+          ],
+          "summary": {
+            "blank": 4545975,
+            "bytes": 1405359070,
+            "code": 27675192,
+            "comment": 4473910,
+            "complexity": 0,
+            "files": 63328,
+            "languages": 2,
+            "lines": 36695077,
+            "uloc": 0
+          },
+          "timing": {
+            "mean_s": 0.8554959656660989,
+            "median_s": 0.85554211499948,
+            "min_s": 0.8384949919982319,
+            "runs_s": [
+              0.85554211499948,
+              0.8724507900005847,
+              0.8384949919982319
+            ],
+            "stdev_s": 0.016977946042288968
+          }
+        },
+        "rust": {
+          "cmd": "/home/samuraj/Documents/code/scc/scc-rust/target/release/scc -f json -c -i c,h linux",
+          "names_count": 2,
+          "names_sample": [
+            "C",
+            "C Header"
+          ],
+          "summary": {
+            "blank": 4531678,
+            "bytes": 1402868793,
+            "code": 27606365,
+            "comment": 4463977,
+            "complexity": 0,
+            "files": 63220,
+            "languages": 2,
+            "lines": 36602020,
+            "uloc": 0
+          },
+          "timing": {
+            "mean_s": 4.070579551999496,
+            "median_s": 3.9465728849991137,
+            "min_s": 3.936578795999594,
+            "runs_s": [
+              3.9465728849991137,
+              3.936578795999594,
+              4.32858697499978
+            ],
+            "stdev_s": 0.22349685276568934
+          }
+        }
+      },
+      "warmups": 1
+    },
+    {
+      "args": [
+        "-f",
+        "json",
+        "linux"
+      ],
+      "kind": "json",
+      "name": "linux-full-json-single-run",
+      "reps": 1,
+      "rust_vs_original_median_delta_s": 21.475251080999442,
+      "rust_vs_original_median_ratio": 18.74477039614933,
+      "tools": {
+        "original": {
+          "cmd": "scc -f json linux",
+          "names_count": 51,
+          "names_sample": [
+            "AWK",
+            "Alex",
+            "Assembly",
+            "Autoconf",
+            "BASH",
+            "Bazel",
+            "C",
+            "C Header",
+            "C++",
+            "C++ Header",
+            "CSS",
+            "CSV",
+            "CloudFormation (YAML)",
+            "DOT",
+            "Device Tree",
+            "Extensible Stylesheet Language Transformations",
+            "Gherkin Specification",
+            "HEX",
+            "HTML",
+            "Happy"
+          ],
+          "summary": {
+            "blank": 5269666,
+            "bytes": 1566343329,
+            "code": 31997374,
+            "comment": 4739024,
+            "complexity": 2657990,
+            "files": 88112,
+            "languages": 51,
+            "lines": 42006064,
+            "uloc": 0
+          },
+          "timing": {
+            "mean_s": 1.210229865000656,
+            "median_s": 1.210229865000656,
+            "min_s": 1.210229865000656,
+            "runs_s": [
+              1.210229865000656
+            ],
+            "stdev_s": 0.0
+          }
+        },
+        "rust": {
+          "cmd": "/home/samuraj/Documents/code/scc/scc-rust/target/release/scc -f json linux",
+          "names_count": 54,
+          "names_sample": [
+            "AWK",
+            "Alex",
+            "Assembly",
+            "Autoconf",
+            "BASH",
+            "Bazel",
+            "C",
+            "C Header",
+            "C++",
+            "C++ Header",
+            "CSS",
+            "CSV",
+            "CloudFormation (YAML)",
+            "DOT",
+            "Device Tree",
+            "Extensible Stylesheet Language Transformations",
+            "Gherkin Specification",
+            "HEX",
+            "HTML",
+            "Happy"
+          ],
+          "summary": {
+            "blank": 5258938,
+            "bytes": 1563985225,
+            "code": 31925607,
+            "comment": 4732902,
+            "complexity": 2806746,
+            "files": 88541,
+            "languages": 54,
+            "lines": 41917447,
+            "uloc": 0
+          },
+          "timing": {
+            "mean_s": 22.685480946000098,
+            "median_s": 22.685480946000098,
+            "min_s": 22.685480946000098,
+            "runs_s": [
+              22.685480946000098
+            ],
+            "stdev_s": 0.0
+          }
+        }
+      },
+      "warmups": 0
+    }
+  ],
+  "created_at": "2026-05-11T11:20:06.344380+00:00",
+  "host": {
+    "cwd": "/home/samuraj/Documents/code/scc",
+    "platform": "Linux-7.0.5-zen1-1-zen-x86_64-with-glibc2.43",
+    "python": "3.14.4"
+  }
+}
