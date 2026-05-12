@@ -1,0 +1,31 @@
+{
+  "project": "scc-rust",
+  "created_from": {
+    "source_repo": "/home/samuraj/Documents/code/scc",
+    "source_prefix": "scc-rust",
+    "method": "git subtree split --prefix=scc-rust HEAD",
+    "split_head": "ea19be269347f7b9270d6e2b355a45955870ad0d",
+    "source_monorepo_head_at_split": "d38d4b3"
+  },
+  "standing_constraints": [
+    "Do not push without explicit approval for the exact remote update.",
+    "Do not use or implement MCP unless the user explicitly reverses the prohibition.",
+    "Preserve original scc external behavior while keeping the Rust implementation faster.",
+    "Preserve history; do not squash migration history."
+  ],
+  "oracle": {
+    "repo_go_binary": "../scc/scc",
+    "repo_go_build_command": "cd ../scc && go build -ldflags=\"-s -w\" -o ./scc",
+    "installed_scc_note": "The installed shell scc may lag the repository language database and is not canonical."
+  },
+  "latest_known_audit": {
+    "languages": "Rust and repo-Go --languages matched exactly at 364 entries.",
+    "missing_flags": ["--mcp"],
+    "parity": "Formatter parity was exact or canonicalized for dynamic time/order fields; LOCOMO and COCOMO behavior were ported.",
+    "performance": "Rust release benchmarked faster on Linux JSON/include-ext slices with ratios around 0.79x-0.85x versus Go/original."
+  },
+  "omx_migration": {
+    "included": ["context", "interviews", "plans", "specs", "reports"],
+    "excluded": ["state", "logs", "cache", "metrics", "tmux hook runtime"]
+  }
+}

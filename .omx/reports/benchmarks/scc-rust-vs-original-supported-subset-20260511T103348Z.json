@@ -1,0 +1,796 @@
+{
+  "created_at_utc": "20260511T103348Z",
+  "method": {
+    "order": "alternating",
+    "repetitions": 3,
+    "stdout": "DEVNULL for timing"
+  },
+  "targets": [
+    {
+      "base_flags": [
+        "--ci"
+      ],
+      "du_sh": "156K",
+      "files_under_target": 28,
+      "name": "small-rust-src",
+      "path": "scc-rust/src",
+      "scenarios": [
+        {
+          "flags": [
+            "--ci"
+          ],
+          "name": "default",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.003604835001169704
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.003248858000006294
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0032153499996638857
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0021229079993645428
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0015318540008593118
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0021527909993892536
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.003604835001169704,
+              "mean_s": 0.0033563476669466277,
+              "median_s": 0.003248858000006294,
+              "min_s": 0.0032153499996638857,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 0.0021527909993892536,
+              "mean_s": 0.001935850999871036,
+              "median_s": 0.0021229079993645428,
+              "min_s": 0.0015318540008593118,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 1.5303809684540195,
+            "rust_vs_original_ratio": 0.6534320673173251
+          }
+        },
+        {
+          "flags": [
+            "--ci",
+            "-c"
+          ],
+          "name": "no-complexity",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0031782450005266583
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0035134509998897556
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0032440670001960825
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0014724679986102274
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.001303187998928479
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0015736650002509123
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.0035134509998897556,
+              "mean_s": 0.0033119210002041655,
+              "median_s": 0.0032440670001960825,
+              "min_s": 0.0031782450005266583,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 0.0015736650002509123,
+              "mean_s": 0.0014497736659298728,
+              "median_s": 0.0014724679986102274,
+              "min_s": 0.001303187998928479,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 2.2031494085154715,
+            "rust_vs_original_ratio": 0.4538956804903309
+          }
+        },
+        {
+          "flags": [
+            "--ci",
+            "-f",
+            "json"
+          ],
+          "json_compare": {
+            "original": {
+              "blank": 59,
+              "bytes": 44665,
+              "bytes_out": 182,
+              "code": 1416,
+              "comments": 0,
+              "complexity": 121,
+              "files": 28,
+              "language_sample": [
+                "Rust"
+              ],
+              "languages": 1,
+              "lines": 1475,
+              "sha256": "cd022ed69c82c3600b0e2fe4db13856db2f98e3d0c5283decb55b651f22428b0"
+            },
+            "original_status": 0,
+            "rust": {
+              "blank": 66,
+              "bytes": 44665,
+              "bytes_out": 121,
+              "code": 1397,
+              "comments": 12,
+              "complexity": 149,
+              "files": 28,
+              "language_sample": [
+                "Rust"
+              ],
+              "languages": 1,
+              "lines": 1475,
+              "sha256": "24850e4760503e5b089f7998681f1c9018a5a4c418e922bb9f2c98fe0107acf7"
+            },
+            "rust_status": 0,
+            "stderr": {
+              "original": "",
+              "rust": ""
+            }
+          },
+          "name": "json-summary",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.003135198001473327
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.003403754000828485
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.003653640000266023
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0018022040003415896
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0016095779992610915
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0015041770002426347
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.003653640000266023,
+              "mean_s": 0.0033975306675226116,
+              "median_s": 0.003403754000828485,
+              "min_s": 0.003135198001473327,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 0.0018022040003415896,
+              "mean_s": 0.0016386529999484385,
+              "median_s": 0.0016095779992610915,
+              "min_s": 0.0015041770002426347,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 2.114687205212202,
+            "rust_vs_original_ratio": 0.4728831751264383
+          }
+        }
+      ]
+    },
+    {
+      "base_flags": [
+        "--ci",
+        "-i",
+        "c,h,cpp,cc,cxx,go,json,java,js,md,py,rs,toml,ts"
+      ],
+      "du_sh": "1.8M",
+      "files_under_target": 150,
+      "name": "examples-supported-exts",
+      "path": "examples/language",
+      "scenarios": [
+        {
+          "flags": [
+            "--ci",
+            "-i",
+            "c,h,cpp,cc,cxx,go,json,java,js,md,py,rs,toml,ts"
+          ],
+          "name": "default",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.004327591001128894
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.004734810001536971
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.004258142000253429
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0017451189996791072
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0015515459999733139
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0016080149998742854
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.004734810001536971,
+              "mean_s": 0.004440181000973098,
+              "median_s": 0.004327591001128894,
+              "min_s": 0.004258142000253429,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 0.0017451189996791072,
+              "mean_s": 0.0016348933331755688,
+              "median_s": 0.0016080149998742854,
+              "min_s": 0.0015515459999733139,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 2.691262831172113,
+            "rust_vs_original_ratio": 0.37157277558226254
+          }
+        },
+        {
+          "flags": [
+            "--ci",
+            "-i",
+            "c,h,cpp,cc,cxx,go,json,java,js,md,py,rs,toml,ts",
+            "-c"
+          ],
+          "name": "no-complexity",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0037023269997007446
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.00410506499974872
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0038659159999951953
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.001435127000149805
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0013356700001168065
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0015259070005413378
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.00410506499974872,
+              "mean_s": 0.003891102666481553,
+              "median_s": 0.0038659159999951953,
+              "min_s": 0.0037023269997007446,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 0.0015259070005413378,
+              "mean_s": 0.0014322346669359831,
+              "median_s": 0.001435127000149805,
+              "min_s": 0.0013356700001168065,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 2.6937797139846533,
+            "rust_vs_original_ratio": 0.37122560349257167
+          }
+        },
+        {
+          "flags": [
+            "--ci",
+            "-i",
+            "c,h,cpp,cc,cxx,go,json,java,js,md,py,rs,toml,ts",
+            "-f",
+            "json"
+          ],
+          "json_compare": {
+            "original": {
+              "blank": 73,
+              "bytes": 18079,
+              "bytes_out": 1741,
+              "code": 646,
+              "comments": 43,
+              "complexity": 41,
+              "files": 10,
+              "language_sample": [
+                "C",
+                "C Header",
+                "C++",
+                "CloudFormation (JSON)",
+                "Go",
+                "Java",
+                "JavaScript",
+                "Python",
+                "TOML",
+                "TypeScript"
+              ],
+              "languages": 10,
+              "lines": 762,
+              "sha256": "dbe4f3fc8c40b11ad983c54675e86c8c4f634c56f6df635e116ade628fd0b2f5"
+            },
+            "original_status": 0,
+            "rust": {
+              "blank": 73,
+              "bytes": 18079,
+              "bytes_out": 1070,
+              "code": 640,
+              "comments": 49,
+              "complexity": 34,
+              "files": 10,
+              "language_sample": [
+                "C",
+                "C Header",
+                "C++",
+                "Go",
+                "JSON",
+                "Java",
+                "JavaScript",
+                "Python",
+                "TOML",
+                "TypeScript"
+              ],
+              "languages": 10,
+              "lines": 762,
+              "sha256": "c33ebbfc0da6e8715e86a0d6f40fa6f72d1956daea484fd19dde919b568ca764"
+            },
+            "rust_status": 0,
+            "stderr": {
+              "original": "",
+              "rust": ""
+            }
+          },
+          "name": "json-summary",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.004183810999165871
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.004165897998973378
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.004308322000724729
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0016206840009544976
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0014445500000874745
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.0016676350005582208
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.004308322000724729,
+              "mean_s": 0.004219343666287993,
+              "median_s": 0.004183810999165871,
+              "min_s": 0.004165897998973378,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 0.0016676350005582208,
+              "mean_s": 0.0015776230005333975,
+              "median_s": 0.0016206840009544976,
+              "min_s": 0.0014445500000874745,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 2.5815094100403453,
+            "rust_vs_original_ratio": 0.38737027109437167
+          }
+        }
+      ]
+    },
+    {
+      "base_flags": [
+        "--ci",
+        "-i",
+        "c,h"
+      ],
+      "du_sh": "2.0G",
+      "files_under_target": 93628,
+      "name": "linux-c-h-only",
+      "path": "linux",
+      "scenarios": [
+        {
+          "flags": [
+            "--ci",
+            "-i",
+            "c,h"
+          ],
+          "name": "default",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.9465051940005651
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.9577300990004005
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.959637701000247
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 4.940619184000752
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 4.954150035000566
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 5.034340157999395
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.959637701000247,
+              "mean_s": 0.9546243313337376,
+              "median_s": 0.9577300990004005,
+              "min_s": 0.9465051940005651,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 5.034340157999395,
+              "mean_s": 4.976369792333571,
+              "median_s": 4.954150035000566,
+              "min_s": 4.940619184000752,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 0.19331875139713872,
+            "rust_vs_original_ratio": 5.172803945674568
+          }
+        },
+        {
+          "flags": [
+            "--ci",
+            "-i",
+            "c,h",
+            "-c"
+          ],
+          "name": "no-complexity",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.6966869890002272
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.7142086459989514
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 0.7218323390006844
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 3.2785787650009297
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 3.218131228999482
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 3.2447841550001613
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 0.7218323390006844,
+              "mean_s": 0.710909324666621,
+              "median_s": 0.7142086459989514,
+              "min_s": 0.6966869890002272,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 3.2785787650009297,
+              "mean_s": 3.247164716333524,
+              "median_s": 3.2447841550001613,
+              "min_s": 3.218131228999482,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 0.2201097551892218,
+            "rust_vs_original_ratio": 4.543188007002824
+          }
+        },
+        {
+          "flags": [
+            "--ci",
+            "-i",
+            "c,h",
+            "-f",
+            "json"
+          ],
+          "json_compare": {
+            "original": {
+              "blank": 4545975,
+              "bytes": 1405359070,
+              "bytes_out": 420,
+              "code": 27675192,
+              "comments": 4473910,
+              "complexity": 2610632,
+              "files": 63328,
+              "language_sample": [
+                "C",
+                "C Header"
+              ],
+              "languages": 2,
+              "lines": 36695077,
+              "sha256": "481c60cb2ca040f26710eb9d6b01283fd909a213eada9703a96290b9b103fd6f"
+            },
+            "original_status": 0,
+            "rust": {
+              "blank": 4535221,
+              "bytes": 1402868793,
+              "bytes_out": 301,
+              "code": 20917256,
+              "comments": 11149543,
+              "complexity": 411889,
+              "files": 63220,
+              "language_sample": [
+                "C",
+                "C Header"
+              ],
+              "languages": 2,
+              "lines": 36602020,
+              "sha256": "52f5f29282048d03f49b181b3057d8fd69b39e3f07fd8d0b15cdd72d80c58446"
+            },
+            "rust_status": 0,
+            "stderr": {
+              "original": "",
+              "rust": ""
+            }
+          },
+          "name": "json-summary",
+          "runs": {
+            "original": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 1.058605198000805
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 1.049750877000406
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 1.081517470000108
+              }
+            ],
+            "rust": [
+              {
+                "rep": 0,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 5.009385642999405
+              },
+              {
+                "rep": 1,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 5.0642299270002695
+              },
+              {
+                "rep": 2,
+                "status": 0,
+                "stderr": "",
+                "wall_s": 5.10960970799897
+              }
+            ]
+          },
+          "summary": {
+            "original": {
+              "max_s": 1.081517470000108,
+              "mean_s": 1.0632911816671065,
+              "median_s": 1.058605198000805,
+              "min_s": 1.049750877000406,
+              "ok_runs": 3
+            },
+            "rust": {
+              "max_s": 5.10960970799897,
+              "mean_s": 5.061075092666215,
+              "median_s": 5.0642299270002695,
+              "min_s": 5.009385642999405,
+              "ok_runs": 3
+            },
+            "rust_speedup_vs_original": 0.20903576916142433,
+            "rust_vs_original_ratio": 4.783870263025497
+          }
+        }
+      ]
+    }
+  ]
+}

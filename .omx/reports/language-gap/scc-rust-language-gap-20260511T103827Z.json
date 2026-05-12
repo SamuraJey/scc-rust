@@ -1,0 +1,2494 @@
+{
+  "implemented": [
+    {
+      "extensions": [
+        "c"
+      ],
+      "name": "C"
+    },
+    {
+      "extensions": [
+        "h"
+      ],
+      "name": "C Header"
+    },
+    {
+      "extensions": [
+        "cc",
+        "cpp",
+        "cxx"
+      ],
+      "name": "C++"
+    },
+    {
+      "extensions": [
+        "go"
+      ],
+      "name": "Go"
+    },
+    {
+      "extensions": [
+        "json"
+      ],
+      "name": "JSON"
+    },
+    {
+      "extensions": [
+        "java"
+      ],
+      "name": "Java"
+    },
+    {
+      "extensions": [
+        "js"
+      ],
+      "name": "JavaScript"
+    },
+    {
+      "extensions": [
+        "md"
+      ],
+      "name": "Markdown"
+    },
+    {
+      "extensions": [
+        "py"
+      ],
+      "name": "Python"
+    },
+    {
+      "extensions": [
+        "rs"
+      ],
+      "name": "Rust"
+    },
+    {
+      "extensions": [
+        "toml"
+      ],
+      "name": "TOML"
+    },
+    {
+      "extensions": [
+        "ts"
+      ],
+      "name": "TypeScript"
+    }
+  ],
+  "missing_language_count": 346,
+  "missing_languages": [
+    {
+      "extensions": [
+        "abap"
+      ],
+      "name": "ABAP"
+    },
+    {
+      "extensions": [
+        "abnf"
+      ],
+      "name": "ABNF"
+    },
+    {
+      "extensions": [
+        "as"
+      ],
+      "name": "ActionScript"
+    },
+    {
+      "extensions": [
+        "ada",
+        "adb",
+        "ads",
+        "pad"
+      ],
+      "name": "Ada"
+    },
+    {
+      "extensions": [
+        "agda"
+      ],
+      "name": "Agda"
+    },
+    {
+      "extensions": [
+        "crn"
+      ],
+      "name": "Alchemist"
+    },
+    {
+      "extensions": [
+        "x"
+      ],
+      "name": "Alex"
+    },
+    {
+      "extensions": [
+        "a68"
+      ],
+      "name": "Algol 68"
+    },
+    {
+      "extensions": [
+        "als"
+      ],
+      "name": "Alloy"
+    },
+    {
+      "extensions": [
+        "ab"
+      ],
+      "name": "Amber"
+    },
+    {
+      "extensions": [
+        "aidl"
+      ],
+      "name": "Android Interface Definition Language"
+    },
+    {
+      "extensions": [
+        "apex",
+        "trigger"
+      ],
+      "name": "Apex"
+    },
+    {
+      "extensions": [
+        "apl",
+        "aplf",
+        "apln",
+        "aplc",
+        "dyalog"
+      ],
+      "name": "APL"
+    },
+    {
+      "extensions": [
+        "applescript"
+      ],
+      "name": "AppleScript"
+    },
+    {
+      "extensions": [
+        "ets"
+      ],
+      "name": "ArkTs"
+    },
+    {
+      "extensions": [
+        "art"
+      ],
+      "name": "Arturo"
+    },
+    {
+      "extensions": [
+        "adoc"
+      ],
+      "name": "AsciiDoc"
+    },
+    {
+      "extensions": [
+        "asa",
+        "asp"
+      ],
+      "name": "ASP"
+    },
+    {
+      "extensions": [
+        "asax",
+        "ascx",
+        "asmx",
+        "aspx",
+        "master",
+        "sitemap",
+        "webinfo"
+      ],
+      "name": "ASP.NET"
+    },
+    {
+      "extensions": [
+        "s",
+        "asm"
+      ],
+      "name": "Assembly"
+    },
+    {
+      "extensions": [
+        "astro"
+      ],
+      "name": "Astro"
+    },
+    {
+      "extensions": [
+        "dats",
+        "sats",
+        "ats",
+        "hats"
+      ],
+      "name": "ATS"
+    },
+    {
+      "extensions": [
+        "in"
+      ],
+      "name": "Autoconf"
+    },
+    {
+      "extensions": [
+        "ahk"
+      ],
+      "name": "AutoHotKey"
+    },
+    {
+      "extensions": [
+        "avdl",
+        "avpr",
+        "avsc"
+      ],
+      "name": "Avro"
+    },
+    {
+      "extensions": [
+        "awk"
+      ],
+      "name": "AWK"
+    },
+    {
+      "extensions": [
+        "bt"
+      ],
+      "name": "bait"
+    },
+    {
+      "extensions": [
+        "bash",
+        "bash_login",
+        "bash_logout",
+        "bash_profile",
+        "bashrc",
+        ".bash_login",
+        ".bash_logout",
+        ".bash_profile",
+        ".bashrc"
+      ],
+      "name": "BASH"
+    },
+    {
+      "extensions": [
+        "bas"
+      ],
+      "name": "Basic"
+    },
+    {
+      "extensions": [
+        "bat",
+        "btm",
+        "cmd"
+      ],
+      "name": "Batch"
+    },
+    {
+      "extensions": [
+        "bzl",
+        "build.bazel",
+        "build",
+        "workspace"
+      ],
+      "name": "Bazel"
+    },
+    {
+      "extensions": [
+        "bean",
+        "beancount"
+      ],
+      "name": "Bean"
+    },
+    {
+      "extensions": [
+        "bicep"
+      ],
+      "name": "Bicep"
+    },
+    {
+      "extensions": [
+        "bb",
+        "bbappend",
+        "bbclass"
+      ],
+      "name": "Bitbake"
+    },
+    {
+      "extensions": [
+        "bitbucket-pipelines.yml"
+      ],
+      "name": "Bitbucket Pipeline"
+    },
+    {
+      "extensions": [
+        "blade.php"
+      ],
+      "name": "Blade template"
+    },
+    {
+      "extensions": [
+        "blp"
+      ],
+      "name": "Blueprint"
+    },
+    {
+      "extensions": [
+        "boo"
+      ],
+      "name": "Boo"
+    },
+    {
+      "extensions": [
+        "bsq"
+      ],
+      "name": "Bosque"
+    },
+    {
+      "extensions": [
+        "bf"
+      ],
+      "name": "Brainfuck"
+    },
+    {
+      "extensions": [
+        "bru"
+      ],
+      "name": "Bru"
+    },
+    {
+      "extensions": [
+        "bst"
+      ],
+      "name": "BuildStream"
+    },
+    {
+      "extensions": [
+        "csh",
+        ".cshrc"
+      ],
+      "name": "C Shell"
+    },
+    {
+      "extensions": [
+        "cs",
+        "csx"
+      ],
+      "name": "C#"
+    },
+    {
+      "extensions": [
+        "hh",
+        "hpp",
+        "hxx",
+        "inl",
+        "ipp",
+        "ixx"
+      ],
+      "name": "C++ Header"
+    },
+    {
+      "extensions": [
+        "c3"
+      ],
+      "name": "C3"
+    },
+    {
+      "extensions": [
+        "cabal"
+      ],
+      "name": "Cabal"
+    },
+    {
+      "extensions": [
+        "cairo"
+      ],
+      "name": "Cairo"
+    },
+    {
+      "extensions": [
+        "cj"
+      ],
+      "name": "Cangjie"
+    },
+    {
+      "extensions": [
+        "capnp"
+      ],
+      "name": "Cap'n Proto"
+    },
+    {
+      "extensions": [
+        "cassius"
+      ],
+      "name": "Cassius"
+    },
+    {
+      "extensions": [
+        "ceylon"
+      ],
+      "name": "Ceylon"
+    },
+    {
+      "extensions": [
+        "chpl"
+      ],
+      "name": "Chapel"
+    },
+    {
+      "extensions": [
+        "circom"
+      ],
+      "name": "Circom"
+    },
+    {
+      "extensions": [
+        "prg",
+        "ch"
+      ],
+      "name": "Clipper"
+    },
+    {
+      "extensions": [
+        "clj",
+        "cljc"
+      ],
+      "name": "Clojure"
+    },
+    {
+      "extensions": [
+        "cljs"
+      ],
+      "name": "ClojureScript"
+    },
+    {
+      "extensions": [
+        "soy"
+      ],
+      "name": "Closure Template"
+    },
+    {
+      "extensions": [
+        "json"
+      ],
+      "name": "CloudFormation (JSON)"
+    },
+    {
+      "extensions": [
+        "yaml",
+        "yml"
+      ],
+      "name": "CloudFormation (YAML)"
+    },
+    {
+      "extensions": [
+        "cmake",
+        "cmakelists.txt"
+      ],
+      "name": "CMake"
+    },
+    {
+      "extensions": [
+        "cob",
+        "cbl",
+        "ccp",
+        "cobol",
+        "cpy"
+      ],
+      "name": "COBOL"
+    },
+    {
+      "extensions": [
+        "ql",
+        "qll"
+      ],
+      "name": "CodeQL"
+    },
+    {
+      "extensions": [
+        "coffee"
+      ],
+      "name": "CoffeeScript"
+    },
+    {
+      "extensions": [
+        "cogent"
+      ],
+      "name": "Cogent"
+    },
+    {
+      "extensions": [
+        "cfm"
+      ],
+      "name": "ColdFusion"
+    },
+    {
+      "extensions": [
+        "cfc"
+      ],
+      "name": "ColdFusion CFScript"
+    },
+    {
+      "extensions": [
+        "v"
+      ],
+      "name": "Coq"
+    },
+    {
+      "extensions": [
+        "creole"
+      ],
+      "name": "Creole"
+    },
+    {
+      "extensions": [
+        "cr"
+      ],
+      "name": "Crystal"
+    },
+    {
+      "extensions": [
+        "css"
+      ],
+      "name": "CSS"
+    },
+    {
+      "extensions": [
+        "csv"
+      ],
+      "name": "CSV"
+    },
+    {
+      "extensions": [
+        "cu"
+      ],
+      "name": "Cuda"
+    },
+    {
+      "extensions": [
+        "cypher",
+        "cql"
+      ],
+      "name": "Cypher"
+    },
+    {
+      "extensions": [
+        "pyx",
+        "pxi",
+        "pxd"
+      ],
+      "name": "Cython"
+    },
+    {
+      "extensions": [
+        "d"
+      ],
+      "name": "D"
+    },
+    {
+      "extensions": [
+        "d2"
+      ],
+      "name": "D2"
+    },
+    {
+      "extensions": [
+        "daml"
+      ],
+      "name": "DAML"
+    },
+    {
+      "extensions": [
+        "dart"
+      ],
+      "name": "Dart"
+    },
+    {
+      "extensions": [
+        "dts",
+        "dtsi"
+      ],
+      "name": "Device Tree"
+    },
+    {
+      "extensions": [
+        "dhall"
+      ],
+      "name": "Dhall"
+    },
+    {
+      "extensions": [
+        "dm"
+      ],
+      "name": "DM"
+    },
+    {
+      "extensions": [
+        ".dockerignore"
+      ],
+      "name": "Docker ignore"
+    },
+    {
+      "extensions": [
+        "dockerfile",
+        "dockerfile"
+      ],
+      "name": "Dockerfile"
+    },
+    {
+      "extensions": [
+        "dtd"
+      ],
+      "name": "Document Type Definition"
+    },
+    {
+      "extensions": [
+        "dot",
+        "gv"
+      ],
+      "name": "DOT"
+    },
+    {
+      "extensions": [
+        "ex",
+        "exs"
+      ],
+      "name": "Elixir"
+    },
+    {
+      "extensions": [
+        "eex"
+      ],
+      "name": "Elixir Template"
+    },
+    {
+      "extensions": [
+        "elm"
+      ],
+      "name": "Elm"
+    },
+    {
+      "extensions": [
+        "ede"
+      ],
+      "name": "Emacs Dev Env"
+    },
+    {
+      "extensions": [
+        "el"
+      ],
+      "name": "Emacs Lisp"
+    },
+    {
+      "extensions": [
+        "emit"
+      ],
+      "name": "EmiT"
+    },
+    {
+      "extensions": [
+        "erl",
+        "hrl"
+      ],
+      "name": "Erlang"
+    },
+    {
+      "extensions": [
+        "exp"
+      ],
+      "name": "Expect"
+    },
+    {
+      "extensions": [
+        "xslt",
+        "xsl"
+      ],
+      "name": "Extensible Stylesheet Language Transformations"
+    },
+    {
+      "extensions": [
+        "fs",
+        "fsi",
+        "fsx",
+        "fsscript"
+      ],
+      "name": "F#"
+    },
+    {
+      "extensions": [
+        "fst"
+      ],
+      "name": "F*"
+    },
+    {
+      "extensions": [
+        "factor"
+      ],
+      "name": "Factor"
+    },
+    {
+      "extensions": [
+        "fnl"
+      ],
+      "name": "Fennel"
+    },
+    {
+      "extensions": [
+        "fidl"
+      ],
+      "name": "FIDL"
+    },
+    {
+      "extensions": [
+        "fish"
+      ],
+      "name": "Fish"
+    },
+    {
+      "extensions": [
+        "flow"
+      ],
+      "name": "Flow9"
+    },
+    {
+      "extensions": [
+        "4th",
+        "forth",
+        "fr",
+        "frt",
+        "fth",
+        "f83",
+        "fb",
+        "fpm",
+        "e4",
+        "rx",
+        "ft"
+      ],
+      "name": "Forth"
+    },
+    {
+      "extensions": [
+        "f",
+        "for",
+        "ftn",
+        "f77",
+        "pfo"
+      ],
+      "name": "FORTRAN Legacy"
+    },
+    {
+      "extensions": [
+        "f03",
+        "f08",
+        "f90",
+        "f95"
+      ],
+      "name": "Fortran Modern"
+    },
+    {
+      "extensions": [
+        "fsh"
+      ],
+      "name": "Fragment Shader File"
+    },
+    {
+      "extensions": [
+        "ftl"
+      ],
+      "name": "Freemarker Template"
+    },
+    {
+      "extensions": [
+        "fsl"
+      ],
+      "name": "FSL"
+    },
+    {
+      "extensions": [
+        "fut"
+      ],
+      "name": "Futhark"
+    },
+    {
+      "extensions": [
+        "fxml"
+      ],
+      "name": "FXML"
+    },
+    {
+      "extensions": [
+        "gml"
+      ],
+      "name": "Game Maker Language"
+    },
+    {
+      "extensions": [
+        "yyp"
+      ],
+      "name": "Game Maker Project"
+    },
+    {
+      "extensions": [
+        "gd"
+      ],
+      "name": "GDScript"
+    },
+    {
+      "extensions": [
+        "gemfile"
+      ],
+      "name": "Gemfile"
+    },
+    {
+      "extensions": [
+        "feature"
+      ],
+      "name": "Gherkin Specification"
+    },
+    {
+      "extensions": [
+        ".gitignore"
+      ],
+      "name": "gitignore"
+    },
+    {
+      "extensions": [
+        "gleam"
+      ],
+      "name": "Gleam"
+    },
+    {
+      "extensions": [
+        "vert",
+        "tesc",
+        "tese",
+        "geom",
+        "frag",
+        "comp",
+        "glsl"
+      ],
+      "name": "GLSL"
+    },
+    {
+      "extensions": [
+        "gn",
+        "gni"
+      ],
+      "name": "GN"
+    },
+    {
+      "extensions": [
+        "tmpl",
+        "gohtml",
+        "gotxt"
+      ],
+      "name": "Go Template"
+    },
+    {
+      "extensions": [
+        "gop"
+      ],
+      "name": "Go+"
+    },
+    {
+      "extensions": [
+        "tscn"
+      ],
+      "name": "Godot Scene"
+    },
+    {
+      "extensions": [
+        "gradle"
+      ],
+      "name": "Gradle"
+    },
+    {
+      "extensions": [
+        "graphql"
+      ],
+      "name": "GraphQL"
+    },
+    {
+      "extensions": [
+        "gremlin"
+      ],
+      "name": "Gremlin"
+    },
+    {
+      "extensions": [
+        "groovy",
+        "grt",
+        "gtpl",
+        "gvy"
+      ],
+      "name": "Groovy"
+    },
+    {
+      "extensions": [
+        "gw"
+      ],
+      "name": "Gwion"
+    },
+    {
+      "extensions": [
+        "haml"
+      ],
+      "name": "HAML"
+    },
+    {
+      "extensions": [
+        "hamlet"
+      ],
+      "name": "Hamlet"
+    },
+    {
+      "extensions": [
+        "hbs",
+        "handlebars"
+      ],
+      "name": "Handlebars"
+    },
+    {
+      "extensions": [
+        "y",
+        "ly"
+      ],
+      "name": "Happy"
+    },
+    {
+      "extensions": [
+        "ha"
+      ],
+      "name": "Hare"
+    },
+    {
+      "extensions": [
+        "hs"
+      ],
+      "name": "Haskell"
+    },
+    {
+      "extensions": [
+        "hx"
+      ],
+      "name": "Haxe"
+    },
+    {
+      "extensions": [
+        "hcl"
+      ],
+      "name": "HCL"
+    },
+    {
+      "extensions": [
+        "heex"
+      ],
+      "name": "HEEx"
+    },
+    {
+      "extensions": [
+        "hex"
+      ],
+      "name": "HEX"
+    },
+    {
+      "extensions": [
+        "hoon"
+      ],
+      "name": "hoon"
+    },
+    {
+      "extensions": [
+        "html",
+        "htm"
+      ],
+      "name": "HTML"
+    },
+    {
+      "extensions": [
+        "idl",
+        "webidl",
+        "widl"
+      ],
+      "name": "IDL"
+    },
+    {
+      "extensions": [
+        "idr",
+        "lidr"
+      ],
+      "name": "Idris"
+    },
+    {
+      "extensions": [
+        ".ignore"
+      ],
+      "name": "ignore"
+    },
+    {
+      "extensions": [
+        "ini"
+      ],
+      "name": "INI"
+    },
+    {
+      "extensions": [
+        "ihex"
+      ],
+      "name": "Intel HEX"
+    },
+    {
+      "extensions": [
+        "thy"
+      ],
+      "name": "Isabelle"
+    },
+    {
+      "extensions": [
+        "jade"
+      ],
+      "name": "Jade"
+    },
+    {
+      "extensions": [
+        "jai"
+      ],
+      "name": "JAI"
+    },
+    {
+      "extensions": [
+        "janet"
+      ],
+      "name": "Janet"
+    },
+    {
+      "extensions": [
+        "jsp"
+      ],
+      "name": "JavaServer Pages"
+    },
+    {
+      "extensions": [
+        "jcl",
+        "jcls"
+      ],
+      "name": "JCL"
+    },
+    {
+      "extensions": [
+        "jenkinsfile"
+      ],
+      "name": "Jenkins Buildfile"
+    },
+    {
+      "extensions": [
+        "jinja",
+        "j2",
+        "jinja2"
+      ],
+      "name": "Jinja"
+    },
+    {
+      "extensions": [
+        "jq"
+      ],
+      "name": "jq"
+    },
+    {
+      "extensions": [
+        "json5"
+      ],
+      "name": "JSON5"
+    },
+    {
+      "extensions": [
+        "jsonc"
+      ],
+      "name": "JSONC"
+    },
+    {
+      "extensions": [
+        "jsonl"
+      ],
+      "name": "JSONL"
+    },
+    {
+      "extensions": [
+        "jsonnet",
+        "libsonnet"
+      ],
+      "name": "Jsonnet"
+    },
+    {
+      "extensions": [
+        "jsx"
+      ],
+      "name": "JSX"
+    },
+    {
+      "extensions": [
+        "jl"
+      ],
+      "name": "Julia"
+    },
+    {
+      "extensions": [
+        "julius"
+      ],
+      "name": "Julius"
+    },
+    {
+      "extensions": [
+        "ipynb",
+        "jpynb"
+      ],
+      "name": "Jupyter"
+    },
+    {
+      "extensions": [
+        "justfile"
+      ],
+      "name": "Just"
+    },
+    {
+      "extensions": [
+        "k"
+      ],
+      "name": "K"
+    },
+    {
+      "extensions": [
+        "ksh",
+        ".kshrc"
+      ],
+      "name": "Korn Shell"
+    },
+    {
+      "extensions": [
+        "kt",
+        "kts"
+      ],
+      "name": "Kotlin"
+    },
+    {
+      "extensions": [
+        "koto"
+      ],
+      "name": "Koto"
+    },
+    {
+      "extensions": [
+        "lalrpop"
+      ],
+      "name": "LALRPOP"
+    },
+    {
+      "extensions": [
+        "tex"
+      ],
+      "name": "LaTeX"
+    },
+    {
+      "extensions": [
+        "lds"
+      ],
+      "name": "LD Script"
+    },
+    {
+      "extensions": [
+        "lean",
+        "hlean"
+      ],
+      "name": "Lean"
+    },
+    {
+      "extensions": [
+        "less"
+      ],
+      "name": "LESS"
+    },
+    {
+      "extensions": [
+        "l"
+      ],
+      "name": "LEX"
+    },
+    {
+      "extensions": [
+        "license",
+        "licence",
+        "copying",
+        "copying3",
+        "unlicense",
+        "unlicence",
+        "license-apache",
+        "licence-apache",
+        "license-mit",
+        "licence-mit",
+        "copyright"
+      ],
+      "name": "License"
+    },
+    {
+      "extensions": [
+        "lisp",
+        "lsp"
+      ],
+      "name": "Lisp"
+    },
+    {
+      "extensions": [
+        "ls"
+      ],
+      "name": "LiveScript"
+    },
+    {
+      "extensions": [
+        "ll"
+      ],
+      "name": "LLVM IR"
+    },
+    {
+      "extensions": [
+        "lol",
+        "lols"
+      ],
+      "name": "LOLCODE"
+    },
+    {
+      "extensions": [
+        "lua"
+      ],
+      "name": "Lua"
+    },
+    {
+      "extensions": [
+        "luau"
+      ],
+      "name": "Luau"
+    },
+    {
+      "extensions": [
+        "lucius"
+      ],
+      "name": "Lucius"
+    },
+    {
+      "extensions": [
+        "luna"
+      ],
+      "name": "Luna"
+    },
+    {
+      "extensions": [
+        "m4"
+      ],
+      "name": "m4"
+    },
+    {
+      "extensions": [
+        "mxml"
+      ],
+      "name": "Macromedia eXtensible Markup Language"
+    },
+    {
+      "extensions": [
+        "mad"
+      ],
+      "name": "Madlang"
+    },
+    {
+      "extensions": [
+        "makefile",
+        "mak",
+        "mk",
+        "bp",
+        "makefile",
+        "gnumakefile"
+      ],
+      "name": "Makefile"
+    },
+    {
+      "extensions": [
+        "mako",
+        "mao"
+      ],
+      "name": "Mako"
+    },
+    {
+      "extensions": [
+        "m"
+      ],
+      "name": "MATLAB"
+    },
+    {
+      "extensions": [
+        "maxpat"
+      ],
+      "name": "Max"
+    },
+    {
+      "extensions": [
+        "mdx"
+      ],
+      "name": "MDX"
+    },
+    {
+      "extensions": [
+        "meson.build",
+        "meson_options.txt"
+      ],
+      "name": "Meson"
+    },
+    {
+      "extensions": [
+        "metal"
+      ],
+      "name": "Metal"
+    },
+    {
+      "extensions": [
+        "mlir"
+      ],
+      "name": "MLIR"
+    },
+    {
+      "extensions": [
+        "m3",
+        "mg",
+        "ig",
+        "i3"
+      ],
+      "name": "Modula3"
+    },
+    {
+      "extensions": [
+        "def"
+      ],
+      "name": "Module-Definition"
+    },
+    {
+      "extensions": [
+        "mc"
+      ],
+      "name": "Monkey C"
+    },
+    {
+      "extensions": [
+        "mbt"
+      ],
+      "name": "Moonbit"
+    },
+    {
+      "extensions": [
+        "mqh"
+      ],
+      "name": "MQL Header"
+    },
+    {
+      "extensions": [
+        "mq4"
+      ],
+      "name": "MQL4"
+    },
+    {
+      "extensions": [
+        "mq5"
+      ],
+      "name": "MQL5"
+    },
+    {
+      "extensions": [
+        "csproj",
+        "vbproj",
+        "fsproj",
+        "vcproj",
+        "vcxproj",
+        "vcxproj.filters",
+        "ilproj",
+        "myapp",
+        "props",
+        "rdlc",
+        "resx",
+        "settings",
+        "sln",
+        "targets"
+      ],
+      "name": "MSBuild"
+    },
+    {
+      "extensions": [
+        "mps"
+      ],
+      "name": "MUMPS"
+    },
+    {
+      "extensions": [
+        "mustache"
+      ],
+      "name": "Mustache"
+    },
+    {
+      "extensions": [
+        "n"
+      ],
+      "name": "Nature"
+    },
+    {
+      "extensions": [
+        "ndf"
+      ],
+      "name": "Nial"
+    },
+    {
+      "extensions": [
+        "nim"
+      ],
+      "name": "Nim"
+    },
+    {
+      "extensions": [
+        "nix"
+      ],
+      "name": "Nix"
+    },
+    {
+      "extensions": [
+        "nu"
+      ],
+      "name": "Nushell"
+    },
+    {
+      "extensions": [
+        "nuspec"
+      ],
+      "name": "nuspec"
+    },
+    {
+      "extensions": [
+        "m"
+      ],
+      "name": "Objective C"
+    },
+    {
+      "extensions": [
+        "mm"
+      ],
+      "name": "Objective C++"
+    },
+    {
+      "extensions": [
+        "ml",
+        "mli"
+      ],
+      "name": "OCaml"
+    },
+    {
+      "extensions": [
+        "odin"
+      ],
+      "name": "Odin"
+    },
+    {
+      "extensions": [
+        "opa"
+      ],
+      "name": "Opalang"
+    },
+    {
+      "extensions": [
+        "qasm"
+      ],
+      "name": "OpenQASM"
+    },
+    {
+      "extensions": [
+        "tofu"
+      ],
+      "name": "OpenTofu"
+    },
+    {
+      "extensions": [
+        "org"
+      ],
+      "name": "Org"
+    },
+    {
+      "extensions": [
+        "oz"
+      ],
+      "name": "Oz"
+    },
+    {
+      "extensions": [
+        "pas"
+      ],
+      "name": "Pascal"
+    },
+    {
+      "extensions": [
+        "patch"
+      ],
+      "name": "Patch"
+    },
+    {
+      "extensions": [
+        "pl",
+        "plx",
+        "pm"
+      ],
+      "name": "Perl"
+    },
+    {
+      "extensions": [
+        "heex",
+        "leex"
+      ],
+      "name": "Phoenix LiveView"
+    },
+    {
+      "extensions": [
+        "php"
+      ],
+      "name": "PHP"
+    },
+    {
+      "extensions": [
+        "pi"
+      ],
+      "name": "Picat"
+    },
+    {
+      "extensions": [
+        "pkgbuild"
+      ],
+      "name": "PKGBUILD"
+    },
+    {
+      "extensions": [
+        "pkl"
+      ],
+      "name": "Pkl"
+    },
+    {
+      "extensions": [
+        "fnc",
+        "pkb",
+        "pks",
+        "prc",
+        "trg",
+        "vw"
+      ],
+      "name": "PL/SQL"
+    },
+    {
+      "extensions": [
+        "text",
+        "txt"
+      ],
+      "name": "Plain Text"
+    },
+    {
+      "extensions": [
+        "polly"
+      ],
+      "name": "Polly"
+    },
+    {
+      "extensions": [
+        "poml"
+      ],
+      "name": "POML"
+    },
+    {
+      "extensions": [
+        "pony"
+      ],
+      "name": "Pony"
+    },
+    {
+      "extensions": [
+        "ps"
+      ],
+      "name": "PostScript"
+    },
+    {
+      "extensions": [
+        "ps1",
+        "psm1"
+      ],
+      "name": "Powershell"
+    },
+    {
+      "extensions": [
+        "pde"
+      ],
+      "name": "Processing"
+    },
+    {
+      "extensions": [
+        "p",
+        "pro"
+      ],
+      "name": "Prolog"
+    },
+    {
+      "extensions": [
+        "properties"
+      ],
+      "name": "Properties File"
+    },
+    {
+      "extensions": [
+        "proto"
+      ],
+      "name": "Protocol Buffers"
+    },
+    {
+      "extensions": [
+        "prql"
+      ],
+      "name": "PRQL"
+    },
+    {
+      "extensions": [
+        "psl"
+      ],
+      "name": "PSL Assertion"
+    },
+    {
+      "extensions": [
+        "pp"
+      ],
+      "name": "Puppet"
+    },
+    {
+      "extensions": [
+        "purs"
+      ],
+      "name": "PureScript"
+    },
+    {
+      "extensions": [
+        "qs"
+      ],
+      "name": "Q#"
+    },
+    {
+      "extensions": [
+        "qcl"
+      ],
+      "name": "QCL"
+    },
+    {
+      "extensions": [
+        "qml"
+      ],
+      "name": "QML"
+    },
+    {
+      "extensions": [
+        "r"
+      ],
+      "name": "R"
+    },
+    {
+      "extensions": [
+        "rkt"
+      ],
+      "name": "Racket"
+    },
+    {
+      "extensions": [
+        "rake",
+        "rakefile"
+      ],
+      "name": "Rakefile"
+    },
+    {
+      "extensions": [
+        "raku",
+        "rakumod",
+        "rakutest",
+        "rakudoc",
+        "t"
+      ],
+      "name": "Raku"
+    },
+    {
+      "extensions": [
+        "raml",
+        "rml"
+      ],
+      "name": "RAML"
+    },
+    {
+      "extensions": [
+        "cshtml",
+        "razor"
+      ],
+      "name": "Razor"
+    },
+    {
+      "extensions": [
+        "re",
+        "rei"
+      ],
+      "name": "ReasonML"
+    },
+    {
+      "extensions": [
+        "reb"
+      ],
+      "name": "Rebol"
+    },
+    {
+      "extensions": [
+        "reds"
+      ],
+      "name": "Redscript"
+    },
+    {
+      "extensions": [
+        "rdl"
+      ],
+      "name": "Report Definition Language"
+    },
+    {
+      "extensions": [
+        "res",
+        "resi"
+      ],
+      "name": "ReScript"
+    },
+    {
+      "extensions": [
+        "rst"
+      ],
+      "name": "ReStructuredText"
+    },
+    {
+      "extensions": [
+        "rtf"
+      ],
+      "name": "Rich Text Format"
+    },
+    {
+      "extensions": [
+        "robot"
+      ],
+      "name": "Robot Framework"
+    },
+    {
+      "extensions": [
+        "rb"
+      ],
+      "name": "Ruby"
+    },
+    {
+      "extensions": [
+        "rhtml",
+        "erb"
+      ],
+      "name": "Ruby HTML"
+    },
+    {
+      "extensions": [
+        "sas"
+      ],
+      "name": "SAS"
+    },
+    {
+      "extensions": [
+        "sass",
+        "scss"
+      ],
+      "name": "Sass"
+    },
+    {
+      "extensions": [
+        "sc",
+        "scala"
+      ],
+      "name": "Scala"
+    },
+    {
+      "extensions": [
+        "scl"
+      ],
+      "name": "Scallop"
+    },
+    {
+      "extensions": [
+        "scm",
+        "ss"
+      ],
+      "name": "Scheme"
+    },
+    {
+      "extensions": [
+        "csig",
+        "sconstruct",
+        "sconscript"
+      ],
+      "name": "Scons"
+    },
+    {
+      "extensions": [
+        "sed"
+      ],
+      "name": "sed"
+    },
+    {
+      "extensions": [
+        "sd7",
+        "s7i"
+      ],
+      "name": "Seed7"
+    },
+    {
+      "extensions": [
+        "sh",
+        ".tcshrc"
+      ],
+      "name": "Shell"
+    },
+    {
+      "extensions": [
+        "sieve"
+      ],
+      "name": "Sieve"
+    },
+    {
+      "extensions": [
+        "il"
+      ],
+      "name": "SKILL"
+    },
+    {
+      "extensions": [
+        "slang"
+      ],
+      "name": "Slang"
+    },
+    {
+      "extensions": [
+        "slint"
+      ],
+      "name": "Slint"
+    },
+    {
+      "extensions": [
+        "cs.st",
+        "pck.st"
+      ],
+      "name": "Smalltalk"
+    },
+    {
+      "extensions": [
+        "tpl"
+      ],
+      "name": "Smarty Template"
+    },
+    {
+      "extensions": [
+        "smk",
+        "rules",
+        "snakefile"
+      ],
+      "name": "Snakemake"
+    },
+    {
+      "extensions": [
+        "sno"
+      ],
+      "name": "SNOBOL"
+    },
+    {
+      "extensions": [
+        "sbl"
+      ],
+      "name": "Softbridge Basic"
+    },
+    {
+      "extensions": [
+        "sol"
+      ],
+      "name": "Solidity"
+    },
+    {
+      "extensions": [
+        "spdx"
+      ],
+      "name": "SPDX"
+    },
+    {
+      "extensions": [
+        "e"
+      ],
+      "name": "Specman e"
+    },
+    {
+      "extensions": [
+        "ckt"
+      ],
+      "name": "Spice Netlist"
+    },
+    {
+      "extensions": [
+        "spl"
+      ],
+      "name": "SPL"
+    },
+    {
+      "extensions": [
+        "sql",
+        "dml",
+        "ddl",
+        "dql"
+      ],
+      "name": "SQL"
+    },
+    {
+      "extensions": [
+        "srt"
+      ],
+      "name": "SRecode Template"
+    },
+    {
+      "extensions": [
+        "stan"
+      ],
+      "name": "Stan"
+    },
+    {
+      "extensions": [
+        "sml"
+      ],
+      "name": "Standard ML (SML)"
+    },
+    {
+      "extensions": [
+        "do",
+        "ado"
+      ],
+      "name": "Stata"
+    },
+    {
+      "extensions": [
+        "styl"
+      ],
+      "name": "Stylus"
+    },
+    {
+      "extensions": [
+        "svelte"
+      ],
+      "name": "Svelte"
+    },
+    {
+      "extensions": [
+        "svg"
+      ],
+      "name": "SVG"
+    },
+    {
+      "extensions": [
+        "swift"
+      ],
+      "name": "Swift"
+    },
+    {
+      "extensions": [
+        "i"
+      ],
+      "name": "Swig"
+    },
+    {
+      "extensions": [
+        "automount",
+        "device",
+        "link",
+        "mount",
+        "path",
+        "scope",
+        "service",
+        "slice",
+        "socket",
+        "swap",
+        "target",
+        "timer"
+      ],
+      "name": "Systemd"
+    },
+    {
+      "extensions": [
+        "sv",
+        "svh"
+      ],
+      "name": "SystemVerilog"
+    },
+    {
+      "extensions": [
+        "tact"
+      ],
+      "name": "Tact"
+    },
+    {
+      "extensions": [
+        "taskpaper"
+      ],
+      "name": "TaskPaper"
+    },
+    {
+      "extensions": [
+        "tcl"
+      ],
+      "name": "TCL"
+    },
+    {
+      "extensions": [
+        "teal"
+      ],
+      "name": "Teal"
+    },
+    {
+      "extensions": [
+        "templ"
+      ],
+      "name": "Templ"
+    },
+    {
+      "extensions": [
+        "tt",
+        "tt2"
+      ],
+      "name": "TemplateToolkit"
+    },
+    {
+      "extensions": [
+        "tera"
+      ],
+      "name": "Tera"
+    },
+    {
+      "extensions": [
+        "tf",
+        "tfvars",
+        "tf.json"
+      ],
+      "name": "Terraform"
+    },
+    {
+      "extensions": [
+        "tex",
+        "sty"
+      ],
+      "name": "TeX"
+    },
+    {
+      "extensions": [
+        "textile"
+      ],
+      "name": "Textile"
+    },
+    {
+      "extensions": [
+        "thrift"
+      ],
+      "name": "Thrift"
+    },
+    {
+      "extensions": [
+        "tl"
+      ],
+      "name": "TL"
+    },
+    {
+      "extensions": [
+        "toon"
+      ],
+      "name": "TOON"
+    },
+    {
+      "extensions": [
+        "treetop",
+        "tt"
+      ],
+      "name": "Treetop"
+    },
+    {
+      "extensions": [
+        "ttcn",
+        "ttcn3",
+        "ttcnpp"
+      ],
+      "name": "TTCN-3"
+    },
+    {
+      "extensions": [
+        "twig"
+      ],
+      "name": "Twig Template"
+    },
+    {
+      "extensions": [
+        "d.ts"
+      ],
+      "name": "TypeScript Typings"
+    },
+    {
+      "extensions": [
+        "tsp"
+      ],
+      "name": "TypeSpec"
+    },
+    {
+      "extensions": [
+        "typ"
+      ],
+      "name": "Typst"
+    },
+    {
+      "extensions": [
+        "uc",
+        "uci",
+        "upkg"
+      ],
+      "name": "Unreal Script"
+    },
+    {
+      "extensions": [
+        "up"
+      ],
+      "name": "Up"
+    },
+    {
+      "extensions": [
+        "ur",
+        "urs"
+      ],
+      "name": "Ur/Web"
+    },
+    {
+      "extensions": [
+        "urp"
+      ],
+      "name": "Ur/Web Project"
+    },
+    {
+      "extensions": [
+        "v"
+      ],
+      "name": "V"
+    },
+    {
+      "extensions": [
+        "vala"
+      ],
+      "name": "Vala"
+    },
+    {
+      "extensions": [
+        "vcl"
+      ],
+      "name": "Varnish Configuration"
+    },
+    {
+      "extensions": [
+        "vg",
+        "vh",
+        "v"
+      ],
+      "name": "Verilog"
+    },
+    {
+      "extensions": [
+        "irunargs",
+        "xrunargs"
+      ],
+      "name": "Verilog Args File"
+    },
+    {
+      "extensions": [
+        "vsh"
+      ],
+      "name": "Vertex Shader File"
+    },
+    {
+      "extensions": [
+        "vhd",
+        "vhdl"
+      ],
+      "name": "VHDL"
+    },
+    {
+      "extensions": [
+        "vim",
+        "vimrc",
+        "gvimrc",
+        "_vimrc",
+        ".vimrc",
+        "_gvimrc",
+        ".gvimrc",
+        "vimrc",
+        "gvimrc"
+      ],
+      "name": "Vim Script"
+    },
+    {
+      "extensions": [
+        "vb"
+      ],
+      "name": "Visual Basic"
+    },
+    {
+      "extensions": [
+        "cls"
+      ],
+      "name": "Visual Basic for Applications"
+    },
+    {
+      "extensions": [
+        "vue"
+      ],
+      "name": "Vue"
+    },
+    {
+      "extensions": [
+        "fgmj"
+      ],
+      "name": "W.I.S.E. Jobfile"
+    },
+    {
+      "extensions": [
+        "wsdl"
+      ],
+      "name": "Web Services Description Language"
+    },
+    {
+      "extensions": [
+        "wgsl"
+      ],
+      "name": "WebGPU Shading Language"
+    },
+    {
+      "extensions": [
+        "wy"
+      ],
+      "name": "wenyan"
+    },
+    {
+      "extensions": [
+        "rc"
+      ],
+      "name": "Windows Resource-Definition Script"
+    },
+    {
+      "extensions": [
+        "nb",
+        "wl"
+      ],
+      "name": "Wolfram"
+    },
+    {
+      "extensions": [
+        "wren"
+      ],
+      "name": "Wren"
+    },
+    {
+      "extensions": [
+        "xaml"
+      ],
+      "name": "XAML"
+    },
+    {
+      "extensions": [
+        "xcconfig"
+      ],
+      "name": "Xcode Config"
+    },
+    {
+      "extensions": [
+        "xmake.lua",
+        "xpack.lua"
+      ],
+      "name": "XMake"
+    },
+    {
+      "extensions": [
+        "xml"
+      ],
+      "name": "XML"
+    },
+    {
+      "extensions": [
+        "xsd"
+      ],
+      "name": "XML Schema"
+    },
+    {
+      "extensions": [
+        "xtend"
+      ],
+      "name": "Xtend"
+    },
+    {
+      "extensions": [
+        "yaml",
+        "yml"
+      ],
+      "name": "YAML"
+    },
+    {
+      "extensions": [
+        "yarn"
+      ],
+      "name": "Yarn"
+    },
+    {
+      "extensions": [
+        "zig"
+      ],
+      "name": "Zig"
+    },
+    {
+      "extensions": [
+        "zok"
+      ],
+      "name": "ZoKrates"
+    },
+    {
+      "extensions": [
+        "zsh",
+        "zshenv",
+        "zlogin",
+        "zlogout",
+        "zprofile",
+        "zshrc",
+        ".zshenv",
+        ".zlogin",
+        ".zlogout",
+        ".zprofile",
+        ".zshrc"
+      ],
+      "name": "Zsh"
+    }
+  ],
+  "original_cli_language_count": 358,
+  "partial_extension_gap_count": 6,
+  "partial_extension_gaps": [
+    {
+      "missing_extensions": [
+        "ec",
+        "pgc"
+      ],
+      "name": "C",
+      "original_extensions": [
+        "c",
+        "ec",
+        "pgc"
+      ],
+      "rust_extensions": [
+        "c"
+      ]
+    },
+    {
+      "missing_extensions": [
+        "c++",
+        "c++m",
+        "ccm",
+        "cppm",
+        "cxxm",
+        "ino",
+        "mxx",
+        "pcc"
+      ],
+      "name": "C++",
+      "original_extensions": [
+        "cc",
+        "cpp",
+        "cxx",
+        "c++",
+        "pcc",
+        "ino",
+        "ccm",
+        "cppm",
+        "cxxm",
+        "c++m",
+        "mxx"
+      ],
+      "rust_extensions": [
+        "cc",
+        "cpp",
+        "cxx"
+      ]
+    },
+    {
+      "missing_extensions": [
+        "cjs",
+        "mjs"
+      ],
+      "name": "JavaScript",
+      "original_extensions": [
+        "js",
+        "cjs",
+        "mjs"
+      ],
+      "rust_extensions": [
+        "js"
+      ]
+    },
+    {
+      "missing_extensions": [
+        "markdown"
+      ],
+      "name": "Markdown",
+      "original_extensions": [
+        "md",
+        "markdown"
+      ],
+      "rust_extensions": [
+        "md"
+      ]
+    },
+    {
+      "missing_extensions": [
+        "pyi",
+        "pyw"
+      ],
+      "name": "Python",
+      "original_extensions": [
+        "py",
+        "pyw",
+        "pyi"
+      ],
+      "rust_extensions": [
+        "py"
+      ]
+    },
+    {
+      "missing_extensions": [
+        "cts",
+        "mts",
+        "tsx"
+      ],
+      "name": "TypeScript",
+      "original_extensions": [
+        "ts",
+        "tsx",
+        "cts",
+        "mts"
+      ],
+      "rust_extensions": [
+        "ts"
+      ]
+    }
+  ],
+  "rust_language_count": 12
+}
