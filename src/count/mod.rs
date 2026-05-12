@@ -590,6 +590,17 @@ const PYTHON_QUOTES: &[PythonQuote] = &[
     },
 ];
 
+const PY_RAW_TRIPLE_DOUBLE_QUOTE: usize = 0;
+const PY_RAW_TRIPLE_SINGLE_QUOTE: usize = 1;
+const PY_F_TRIPLE_DOUBLE_QUOTE: usize = 2;
+const PY_F_TRIPLE_SINGLE_QUOTE: usize = 3;
+const PY_TRIPLE_DOUBLE_QUOTE: usize = 4;
+const PY_TRIPLE_SINGLE_QUOTE: usize = 5;
+const PY_RAW_SINGLE_QUOTE: usize = 6;
+const PY_RAW_DOUBLE_QUOTE: usize = 7;
+const PY_DOUBLE_QUOTE: usize = 8;
+const PY_SINGLE_QUOTE: usize = 9;
+
 fn count_python(
     path: String,
     language: String,
@@ -665,21 +676,23 @@ fn count_python(
             }
             continue;
         }
-        if let Some(quote) = starts_with_python_quote(bytes, i) {
-            let as_comment =
-                quote.doc_string && !line_code && is_blank_bytes(&bytes[line_start..i]);
-            if as_comment {
-                line_comment = true;
-            } else {
-                line_code = true;
+        if is_python_quote_start_candidate(bytes[i]) {
+            if let Some(quote) = starts_with_python_quote(bytes, i) {
+                let as_comment =
+                    quote.doc_string && !line_code && is_blank_bytes(&bytes[line_start..i]);
+                if as_comment {
+                    line_comment = true;
+                } else {
+                    line_code = true;
+                }
+                active_quote = Some(ActivePythonQuote {
+                    end: quote.end,
+                    ignore_escape: quote.ignore_escape,
+                    as_comment,
+                });
+                i += quote.start.len();
+                continue;
             }
-            active_quote = Some(ActivePythonQuote {
-                end: quote.end,
-                ignore_escape: quote.ignore_escape,
-                as_comment,
-            });
-            i += quote.start.len();
-            continue;
         }
 
         line_code = true;
@@ -704,6 +717,10 @@ fn count_python(
         );
     }
     stats
+}
+
+fn is_python_quote_start_candidate(byte: u8) -> bool {
+    matches!(byte, b'\'' | b'"' | b'r' | b'f')
 }
 
 fn count_plain_text(
@@ -1523,10 +1540,26 @@ fn is_python_complexity_candidate(byte: u8) -> bool {
 }
 
 fn starts_with_python_quote(bytes: &[u8], offset: usize) -> Option<PythonQuote> {
-    PYTHON_QUOTES.iter().copied().find(|quote| {
-        starts_with_bytes(bytes, offset, quote.start)
-            && !is_escaped_python_quote_start(bytes, offset, *quote)
-    })
+    match bytes[offset] {
+        b'r' => python_quote_match(bytes, offset, PY_RAW_TRIPLE_DOUBLE_QUOTE)
+            .or_else(|| python_quote_match(bytes, offset, PY_RAW_TRIPLE_SINGLE_QUOTE))
+            .or_else(|| python_quote_match(bytes, offset, PY_RAW_SINGLE_QUOTE))
+            .or_else(|| python_quote_match(bytes, offset, PY_RAW_DOUBLE_QUOTE)),
+        b'f' => python_quote_match(bytes, offset, PY_F_TRIPLE_DOUBLE_QUOTE)
+            .or_else(|| python_quote_match(bytes, offset, PY_F_TRIPLE_SINGLE_QUOTE)),
+        b'"' => python_quote_match(bytes, offset, PY_TRIPLE_DOUBLE_QUOTE)
+            .or_else(|| python_quote_match(bytes, offset, PY_DOUBLE_QUOTE)),
+        b'\'' => python_quote_match(bytes, offset, PY_TRIPLE_SINGLE_QUOTE)
+            .or_else(|| python_quote_match(bytes, offset, PY_SINGLE_QUOTE)),
+        _ => None,
+    }
+}
+
+fn python_quote_match(bytes: &[u8], offset: usize, quote_index: usize) -> Option<PythonQuote> {
+    let quote = PYTHON_QUOTES[quote_index];
+    (starts_with_bytes(bytes, offset, quote.start)
+        && !is_escaped_python_quote_start(bytes, offset, quote))
+    .then_some(quote)
 }
 
 fn is_escaped_python_quote(bytes: &[u8], offset: usize) -> bool {
@@ -1744,6 +1777,25 @@ mod tests {
         assert_eq!(stats.code, 2);
         assert_eq!(stats.comments, 1);
         assert_eq!(stats.complexity, 5);
+    }
+
+    #[test]
+    fn python_fast_path_only_checks_quote_prefix_candidates() {
+        let lang = language::language_by_name("Python").unwrap();
+        let stats = count_text(
+            "x.py".to_string(),
+            "Python".to_string(),
+            Some(lang),
+            "def f(x):\n    s = f\"if {x}\"\n    r = r'for'\n    \"\"\"doc\n    if ignored\n    \"\"\"\n    if x and y:\n        return s\n# comment\n\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 10);
+        assert_eq!(stats.code, 5);
+        assert_eq!(stats.comments, 4);
+        assert_eq!(stats.blanks, 1);
+        assert_eq!(stats.complexity, 2);
     }
 
     #[test]
