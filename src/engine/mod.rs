@@ -1119,19 +1119,13 @@ fn collect_one_path_parallel(
             .map_err(|err| format!("{}: {}", path.display(), err))?
             .filter_map(Result::ok)
             .collect::<Vec<_>>();
-        let rules = read_ignore_files_from_entries(&path, &entries, config, &item.rules);
-        let has_directory_rules = rules.has_directory_rules;
-        let mut discovered = Vec::new();
-        for entry in entries {
-            let child = entry.path();
-            if should_discover_child(&entry, &child, config, &rules, has_directory_rules) {
-                discovered.push(WalkItem {
-                    path: child,
-                    rules: Arc::clone(&rules),
-                });
-            }
-        }
-        return Ok(discovered);
+        return Ok(collect_directory_entries(
+            &path,
+            entries,
+            config,
+            &item.rules,
+            output,
+        ));
     }
     if should_queue_file(&path, &metadata, config, &item.rules) {
         output.push(path);
@@ -1161,18 +1155,9 @@ fn collect_paths(
             .map_err(|err| format!("{}: {}", path.display(), err))?
             .filter_map(Result::ok)
             .collect::<Vec<_>>();
-        let rules = read_ignore_files_from_entries(path, &entries, config, rules);
-        let has_directory_rules = rules.has_directory_rules;
-        let entries: Vec<PathBuf> = entries
-            .into_iter()
-            .filter_map(|entry| {
-                let child = entry.path();
-                should_discover_child(&entry, &child, config, &rules, has_directory_rules)
-                    .then_some(child)
-            })
-            .collect();
-        for entry in entries {
-            collect_paths(&entry, config, &rules, out)?;
+        let discovered = collect_directory_entries(path, entries, config, rules, out);
+        for entry in discovered {
+            collect_paths(&entry.path, config, &entry.rules, out)?;
         }
         return Ok(());
     }
@@ -1182,16 +1167,47 @@ fn collect_paths(
     Ok(())
 }
 
+fn collect_directory_entries(
+    path: &Path,
+    entries: Vec<fs::DirEntry>,
+    config: &RunConfig,
+    parent_rules: &Arc<IgnoreRules>,
+    output: &mut Vec<PathBuf>,
+) -> Vec<WalkItem> {
+    let rules = read_ignore_files_from_entries(path, &entries, config, parent_rules);
+    let has_directory_rules = rules.has_directory_rules;
+    let mut discovered = Vec::new();
+    for entry in entries {
+        let child = entry.path();
+        let file_type = entry.file_type().ok();
+        let is_dir = file_type
+            .as_ref()
+            .map(fs::FileType::is_dir)
+            .unwrap_or(false);
+        if !should_consider_child(&child, is_dir && has_directory_rules, config, &rules) {
+            continue;
+        }
+        if is_dir || file_type.is_none() {
+            discovered.push(WalkItem {
+                path: child,
+                rules: Arc::clone(&rules),
+            });
+        } else if should_queue_entry_file(&child, file_type.as_ref(), config) {
+            output.push(child);
+        }
+    }
+    discovered
+}
+
 fn unreadable_path_error(path: &Path) -> String {
     format!("file or directory could not be read: {}", path.display())
 }
 
-fn should_discover_child(
-    entry: &fs::DirEntry,
+fn should_consider_child(
     path: &Path,
+    is_dir_for_rules: bool,
     config: &RunConfig,
     rules: &IgnoreRules,
-    has_directory_rules: bool,
 ) -> bool {
     if is_excluded_dir(path, config) {
         return false;
@@ -1199,12 +1215,77 @@ fn should_discover_child(
     if rules.rules.is_empty() {
         return true;
     }
-    let is_dir = has_directory_rules
-        && entry
-            .file_type()
-            .map(|file_type| file_type.is_dir())
-            .unwrap_or(false);
-    !is_ignored_path(path, is_dir, rules)
+    !is_ignored_path(path, is_dir_for_rules, rules)
+}
+
+fn should_queue_entry_file(
+    path: &Path,
+    file_type: Option<&fs::FileType>,
+    config: &RunConfig,
+) -> bool {
+    let Some(file_type) = file_type else {
+        return false;
+    };
+    if file_type.is_dir() {
+        return false;
+    }
+    if file_type.is_symlink() {
+        if !config.include_symlinks {
+            return false;
+        }
+        if fs::metadata(path)
+            .map(|metadata| metadata.is_dir())
+            .unwrap_or(false)
+        {
+            return false;
+        }
+    } else if !file_type.is_file() {
+        return false;
+    }
+
+    if !config.not_match.is_empty() {
+        let path_text = path.to_string_lossy();
+        if config
+            .not_match
+            .iter()
+            .any(|regex| regex.is_match(&path_text))
+        {
+            return false;
+        }
+    }
+    if path
+        .file_name()
+        .and_then(|x| x.to_str())
+        .is_some_and(|name| config.exclude_file.contains(name))
+    {
+        return false;
+    }
+    if !config.exclude_ext.is_empty() && language::path_has_any_extension(path, &config.exclude_ext)
+    {
+        return false;
+    }
+    if !config.include_ext.is_empty()
+        && !language::path_has_any_extension(path, &config.include_ext)
+    {
+        return false;
+    }
+
+    if config.no_large {
+        let Ok(metadata) = fs::symlink_metadata(path) else {
+            return false;
+        };
+        if metadata.len() as i64 > config.large_byte_count {
+            return false;
+        }
+    }
+
+    if !config.count_ignore && is_suppressed_ignore_file(path) {
+        return false;
+    }
+
+    !config.count_as.is_empty()
+        || !config.include_ext.is_empty()
+        || language::could_detect_from_path(path)
 }
 
 fn should_queue_file(
