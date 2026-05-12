@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -78,6 +78,8 @@ struct RunConfig {
     min_gen_line_length: i64,
     file_process_job_workers: usize,
     directory_walker_job_workers: usize,
+    file_process_job_workers_set: bool,
+    directory_walker_job_workers_set: bool,
     file_list_queue_size: usize,
     file_summary_job_queue_size: usize,
 }
@@ -106,6 +108,13 @@ struct IgnoreRules {
 struct WalkItem {
     path: PathBuf,
     rules: Arc<IgnoreRules>,
+}
+
+#[derive(Debug)]
+struct WalkShared {
+    stack: Vec<WalkItem>,
+    pending: usize,
+    error: Option<String>,
 }
 
 impl Default for RunConfig {
@@ -187,6 +196,8 @@ impl Default for RunConfig {
             min_gen_line_length: 255,
             file_process_job_workers: default_worker_count(),
             directory_walker_job_workers: default_worker_count(),
+            file_process_job_workers_set: false,
+            directory_walker_job_workers_set: false,
             file_list_queue_size: 10_000,
             file_summary_job_queue_size: 10_000,
         }
@@ -213,7 +224,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
     if config.no_duplicates {
         remove_duplicate_files(&mut stats);
     }
-    stats.sort_by(|a, b| a.language.cmp(&b.language).then(a.path.cmp(&b.path)));
+    if needs_file_paths(&config) {
+        stats.sort_by(|a, b| a.language.cmp(&b.language).then(a.path.cmp(&b.path)));
+    }
     if let Some(spec) = &config.format_multi {
         if !spec.is_empty() {
             write_format_multi(spec, &stats, &config, run_start)?;
@@ -241,6 +254,30 @@ fn default_worker_count() -> usize {
         .map(usize::from)
         .unwrap_or(1)
         .max(1)
+}
+
+fn effective_directory_walker_workers(config: &RunConfig) -> usize {
+    if !config.include_ext.is_empty() && !config.directory_walker_job_workers_set {
+        config.directory_walker_job_workers.clamp(1, 12)
+    } else {
+        config.directory_walker_job_workers.max(1)
+    }
+}
+
+fn effective_file_process_workers(config: &RunConfig, path_count: usize) -> usize {
+    if !config.file_process_job_workers_set && config.file_process_job_workers > 0 {
+        if !config.include_ext.is_empty() {
+            config.file_process_job_workers.min(12)
+        } else if config.format == "json" && path_count < 3_000 {
+            config.file_process_job_workers.min(16)
+        } else if path_count < 3_000 {
+            config.file_process_job_workers.min(12)
+        } else {
+            config.file_process_job_workers
+        }
+    } else {
+        config.file_process_job_workers
+    }
 }
 
 fn emit_startup_diagnostics(config: &RunConfig) {
@@ -590,11 +627,13 @@ fn parse_config(args: &[String]) -> Result<RunConfig, String> {
             }
             "--file-process-job-workers" => {
                 cfg.file_process_job_workers = parse_usize(args, i, arg)?;
+                cfg.file_process_job_workers_set = true;
                 i += 2;
                 continue;
             }
             "--directory-walker-job-workers" => {
                 cfg.directory_walker_job_workers = parse_usize(args, i, arg)?;
+                cfg.directory_walker_job_workers_set = true;
                 i += 2;
                 continue;
             }
@@ -961,7 +1000,7 @@ fn has_ignore_wildcard(pattern: &str) -> bool {
 }
 
 fn collect_all_paths(config: &RunConfig) -> Result<Vec<PathBuf>, String> {
-    if config.directory_walker_job_workers <= 1 {
+    if effective_directory_walker_workers(config) <= 1 {
         let mut candidates = Vec::new();
         let rules = Arc::new(IgnoreRules::default());
         for path in &config.paths {
@@ -974,81 +1013,105 @@ fn collect_all_paths(config: &RunConfig) -> Result<Vec<PathBuf>, String> {
 }
 
 fn collect_paths_parallel(config: &RunConfig) -> Result<Vec<PathBuf>, String> {
-    let workers = config.directory_walker_job_workers.max(1);
-    let stack = Arc::new(Mutex::new(
-        config
-            .paths
-            .iter()
-            .map(|path| WalkItem {
-                path: PathBuf::from(path),
-                rules: Arc::new(IgnoreRules::default()),
-            })
-            .collect::<Vec<WalkItem>>(),
+    let workers = effective_directory_walker_workers(config);
+    let shared = Arc::new((
+        Mutex::new(WalkShared {
+            stack: config
+                .paths
+                .iter()
+                .map(|path| WalkItem {
+                    path: PathBuf::from(path),
+                    rules: Arc::new(IgnoreRules::default()),
+                })
+                .collect::<Vec<WalkItem>>(),
+            pending: config.paths.len(),
+            error: None,
+        }),
+        Condvar::new(),
     ));
-    let pending = Arc::new(AtomicUsize::new(config.paths.len()));
-    let output = Arc::new(Mutex::new(Vec::new()));
-    let error = Arc::new(Mutex::new(None::<String>));
     let config = Arc::new(config.clone());
     let mut handles = Vec::with_capacity(workers);
 
     for _ in 0..workers {
-        let stack = Arc::clone(&stack);
-        let pending = Arc::clone(&pending);
-        let output = Arc::clone(&output);
-        let error = Arc::clone(&error);
+        let shared = Arc::clone(&shared);
         let config = Arc::clone(&config);
-        handles.push(thread::spawn(move || loop {
-            if error.lock().expect("error mutex poisoned").is_some() {
-                break;
-            }
-
-            let next_item = stack.lock().expect("path stack mutex poisoned").pop();
-            let Some(item) = next_item else {
-                if pending.load(Ordering::Acquire) == 0 {
+        handles.push(thread::spawn(move || -> Vec<PathBuf> {
+            let mut local_output = Vec::new();
+            loop {
+                let item = {
+                    let (lock, cvar) = &*shared;
+                    let mut state = lock.lock().expect("path stack mutex poisoned");
+                    loop {
+                        if state.error.is_some() {
+                            return local_output;
+                        }
+                        if let Some(item) = state.stack.pop() {
+                            break Some(item);
+                        }
+                        if state.pending == 0 {
+                            break None;
+                        }
+                        state = cvar.wait(state).expect("path stack mutex poisoned");
+                    }
+                };
+                let Some(item) = item else {
                     break;
-                }
-                thread::yield_now();
-                continue;
-            };
+                };
 
-            if let Err(err) = collect_one_path_parallel(item, &config, &stack, &pending, &output) {
-                *error.lock().expect("error mutex poisoned") = Some(err);
+                let result = collect_one_path_parallel(item, &config, &mut local_output);
+                let (lock, cvar) = &*shared;
+                let mut state = lock.lock().expect("path stack mutex poisoned");
+                match result {
+                    Ok(discovered) => {
+                        if !discovered.is_empty() {
+                            state.pending += discovered.len();
+                            state.stack.extend(discovered);
+                        }
+                    }
+                    Err(err) => {
+                        state.error = Some(err);
+                    }
+                }
+                state.pending = state.pending.saturating_sub(1);
+                if state.pending == 0 || !state.stack.is_empty() || state.error.is_some() {
+                    cvar.notify_all();
+                }
             }
-            pending.fetch_sub(1, Ordering::Release);
+            local_output
         }));
     }
 
+    let mut output = Vec::new();
     for handle in handles {
-        handle
+        let mut local = handle
             .join()
             .map_err(|_| "directory walker worker panicked".to_string())?;
+        output.append(&mut local);
     }
 
-    if let Some(err) = error.lock().expect("error mutex poisoned").take() {
+    let (lock, _) = &*shared;
+    if let Some(err) = lock.lock().expect("path stack mutex poisoned").error.take() {
         return Err(err);
     }
 
-    let mut guard = output.lock().expect("output mutex poisoned");
-    Ok(std::mem::take(&mut *guard))
+    Ok(output)
 }
 
 fn collect_one_path_parallel(
     item: WalkItem,
     config: &RunConfig,
-    stack: &Arc<Mutex<Vec<WalkItem>>>,
-    pending: &AtomicUsize,
-    output: &Arc<Mutex<Vec<PathBuf>>>,
-) -> Result<(), String> {
+    output: &mut Vec<PathBuf>,
+) -> Result<Vec<WalkItem>, String> {
     let path = item.path;
     let metadata = fs::symlink_metadata(&path).map_err(|_| unreadable_path_error(&path))?;
     if metadata.file_type().is_symlink() {
         if !config.include_symlinks {
-            return Ok(());
+            return Ok(Vec::new());
         }
         let target_metadata = fs::metadata(&path)
             .map_err(|_| format!("No such file or directory '{}'.", path.display()))?;
         if target_metadata.is_dir() {
-            return Ok(());
+            return Ok(Vec::new());
         }
     }
     if metadata.is_dir() {
@@ -1068,19 +1131,12 @@ fn collect_one_path_parallel(
                 });
             }
         }
-        if !discovered.is_empty() {
-            pending.fetch_add(discovered.len(), Ordering::Release);
-            stack
-                .lock()
-                .expect("path stack mutex poisoned")
-                .extend(discovered);
-        }
-        return Ok(());
+        return Ok(discovered);
     }
     if should_queue_file(&path, &metadata, config, &item.rules) {
-        output.lock().expect("output mutex poisoned").push(path);
+        output.push(path);
     }
-    Ok(())
+    Ok(Vec::new())
 }
 
 fn collect_paths(
@@ -1163,13 +1219,15 @@ fn should_queue_file(
     if !rules.rules.is_empty() && is_ignored_path(path, false, rules) {
         return false;
     }
-    let path_text = path.to_string_lossy();
-    if config
-        .not_match
-        .iter()
-        .any(|regex| regex.is_match(&path_text))
-    {
-        return false;
+    if !config.not_match.is_empty() {
+        let path_text = path.to_string_lossy();
+        if config
+            .not_match
+            .iter()
+            .any(|regex| regex.is_match(&path_text))
+        {
+            return false;
+        }
     }
     if path
         .file_name()
@@ -1178,17 +1236,12 @@ fn should_queue_file(
     {
         return false;
     }
-    let extensions = language::file_extensions_for_filter(path);
-    if extensions
-        .iter()
-        .any(|ext| config.exclude_ext.contains(ext))
+    if !config.exclude_ext.is_empty() && language::path_has_any_extension(path, &config.exclude_ext)
     {
         return false;
     }
     if !config.include_ext.is_empty()
-        && !extensions
-            .iter()
-            .any(|ext| config.include_ext.contains(ext))
+        && !language::path_has_any_extension(path, &config.include_ext)
     {
         return false;
     }
@@ -1202,10 +1255,8 @@ fn should_queue_file(
     }
 
     !config.count_as.is_empty()
+        || !config.include_ext.is_empty()
         || language::could_detect_from_path(path)
-        || extensions
-            .iter()
-            .any(|ext| config.include_ext.contains(ext))
 }
 
 fn is_suppressed_ignore_file(path: &Path) -> bool {
@@ -1232,9 +1283,13 @@ fn is_ignored_path(path: &Path, is_dir: bool, rules: &IgnoreRules) -> bool {
         }
     }
 
+    let mut relative_cache = Vec::<(PathBuf, String)>::new();
     for &index in &rules.path_or_dir {
         let rule = &rules.rules[index];
-        if ignore_rule_matches(rule, path, is_dir) {
+        let Some(relative) = cached_relative_to_slash(path, &rule.base, &mut relative_cache) else {
+            continue;
+        };
+        if ignore_rule_matches_relative(rule, relative, is_dir) {
             matched = Some(matched.map_or(index, |current| current.max(index)));
         }
     }
@@ -1244,28 +1299,39 @@ fn is_ignored_path(path: &Path, is_dir: bool, rules: &IgnoreRules) -> bool {
         .unwrap_or(false)
 }
 
-fn ignore_rule_matches(rule: &IgnoreRule, path: &Path, is_dir: bool) -> bool {
-    if !rule.directory_only && !rule.anchored && !rule.has_slash {
-        return path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| pattern_matches(rule, name));
+fn cached_relative_to_slash<'a>(
+    path: &Path,
+    base: &Path,
+    cache: &'a mut Vec<(PathBuf, String)>,
+) -> Option<&'a str> {
+    if let Some(index) = cache
+        .iter()
+        .position(|(cached_base, _)| cached_base == base)
+    {
+        return Some(cache[index].1.as_str());
     }
-
-    let Ok(relative) = path.strip_prefix(&rule.base) else {
-        return false;
+    let Ok(relative) = path.strip_prefix(base) else {
+        return None;
     };
     let relative = path_to_slash(relative);
     if relative.is_empty() {
+        return None;
+    }
+    cache.push((base.to_path_buf(), relative));
+    cache.last().map(|(_, relative)| relative.as_str())
+}
+
+fn ignore_rule_matches_relative(rule: &IgnoreRule, relative: &str, is_dir: bool) -> bool {
+    if !rule.directory_only && !rule.anchored && !rule.has_slash {
         return false;
     }
 
     if rule.directory_only {
-        return directory_rule_matches(rule, &relative, is_dir);
+        return directory_rule_matches(rule, relative, is_dir);
     }
 
     if rule.anchored || rule.has_slash {
-        return pattern_matches(rule, &relative);
+        return pattern_matches(rule, relative);
     }
     false
 }
@@ -1325,9 +1391,12 @@ fn wildcard_match(pattern: &str, text: &str) -> bool {
             if stars.next().is_none() {
                 let (prefix, suffix) = pattern.split_at(star);
                 let suffix = &suffix[1..];
+                let middle_start = prefix.len();
+                let middle_end = text.len().saturating_sub(suffix.len());
                 return text.len() >= prefix.len() + suffix.len()
                     && text.starts_with(prefix)
-                    && text.ends_with(suffix);
+                    && text.ends_with(suffix)
+                    && !text.as_bytes()[middle_start..middle_end].contains(&b'/');
             }
         }
     }
@@ -1355,6 +1424,7 @@ fn wildcard_match_from(
             b'*' => {
                 wildcard_match_from(pattern, text, p_index + 1, t_index, memo)
                     || (t_index < text.len()
+                        && text[t_index] != b'/'
                         && wildcard_match_from(pattern, text, p_index, t_index + 1, memo))
             }
             b'?' => {
@@ -1432,13 +1502,11 @@ fn pattern_matches(rule: &IgnoreRule, text: &str) -> bool {
 }
 
 fn process_candidates(paths: Vec<PathBuf>, config: &RunConfig) -> Result<Vec<FileStats>, String> {
-    if config.file_process_job_workers == 0 {
+    let configured_workers = effective_file_process_workers(config, paths.len());
+    if configured_workers == 0 {
         return Ok(Vec::new());
     }
-    let workers = config
-        .file_process_job_workers
-        .max(1)
-        .min(paths.len().max(1));
+    let workers = configured_workers.max(1).min(paths.len().max(1));
     if workers <= 1 || paths.len() <= 1 {
         let mut stats = Vec::with_capacity(paths.len());
         for path in paths {
@@ -1491,11 +1559,9 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
         Err(_) => return Ok(None),
     };
     let byte_len = bytes.len();
-    let contents = match String::from_utf8(bytes) {
-        Ok(contents) => contents,
-        Err(err) if config.binary => String::from_utf8_lossy(&err.into_bytes()).into_owned(),
-        Err(_) => return Ok(None),
-    };
+    if !config.binary && bytes.contains(&0) {
+        return Ok(None);
+    }
     if config.trace {
         trace_log(format!(
             "nanoseconds read into memory: {}: {}",
@@ -1503,6 +1569,45 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
             read_start.elapsed().as_nanos()
         ));
     }
+
+    let extensions = if !config.include_ext.is_empty() || !config.count_as.is_empty() {
+        language::file_extensions_for_filter(path)
+    } else {
+        Vec::new()
+    };
+    let included_by_extension = !config.include_ext.is_empty()
+        && extensions
+            .iter()
+            .any(|ext| config.include_ext.contains(ext));
+    let counted_as = if config.count_as.is_empty() {
+        None
+    } else {
+        extensions
+            .iter()
+            .find_map(|ext| config.count_as.get(ext).map(String::as_str))
+    };
+
+    if can_process_without_utf8_contents(config) {
+        if let Some((lang, rules, disable_complexity)) =
+            detect_without_contents(path, &extensions, counted_as, config)
+        {
+            if let Some(mut stat) = count::count_bytes_fast(
+                stat_path(path, config),
+                lang,
+                rules,
+                &bytes,
+                config.no_complexity || disable_complexity,
+            ) {
+                stat.bytes = byte_len;
+                return Ok(Some(stat));
+            }
+        }
+    }
+
+    let contents = match String::from_utf8(bytes) {
+        Ok(contents) => contents,
+        Err(err) => String::from_utf8_lossy(&err.into_bytes()).into_owned(),
+    };
     if config.no_large && exceeds_large_line_limit(&contents, config.large_line_count) {
         return Ok(None);
     }
@@ -1513,16 +1618,6 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
         return Ok(None);
     }
 
-    let extensions = language::file_extensions_for_filter(path);
-    let primary_ext = language::primary_file_extension(path);
-    let included_by_extension = !config.include_ext.is_empty()
-        && extensions
-            .iter()
-            .any(|ext| config.include_ext.contains(ext));
-    let counted_as = extensions
-        .iter()
-        .chain(std::iter::once(&primary_ext))
-        .find_map(|ext| config.count_as.get(ext));
     let detected = counted_as
         .and_then(|value| {
             language::resolve_count_as(value).map(|lang| (lang.name.to_string(), Some(lang), false))
@@ -1535,7 +1630,7 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
                 extensions
                     .iter()
                     .filter(|ext| config.include_ext.contains(*ext))
-                    .find_map(|ext| language::detect_from_extension(ext, &contents))
+                    .find_map(|ext| language::detect_from_normalized_extension(ext, &contents))
                     .map(|lang| (lang.name.to_string(), Some(lang), false))
             })?
         })
@@ -1561,7 +1656,7 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
     Ok(detected.map(|(lang, rules, disable_complexity)| {
         let process_start = Instant::now();
         let mut stat = count::count_text(
-            path.display().to_string(),
+            stat_path(path, config),
             lang,
             rules,
             &contents,
@@ -1582,6 +1677,65 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
         stat.minified = minified;
         stat
     }))
+}
+
+fn can_process_without_utf8_contents(config: &RunConfig) -> bool {
+    !config.trace
+        && !config.uloc
+        && !config.character
+        && !config.no_large
+        && !config.detect_generated
+        && !config.detect_minified
+        && config.remap_all.is_empty()
+        && config.remap_unknown.is_empty()
+}
+
+fn detect_without_contents(
+    path: &Path,
+    extensions: &[String],
+    counted_as: Option<&str>,
+    config: &RunConfig,
+) -> Option<(String, Option<&'static language::Language>, bool)> {
+    if let Some(value) = counted_as {
+        if let Some(lang) = language::resolve_count_as(value) {
+            return Some((lang.name.to_string(), Some(lang), false));
+        }
+        return Some((value.to_string(), language::language_by_name(value), false));
+    }
+
+    if !config.include_ext.is_empty() {
+        return extensions
+            .iter()
+            .filter(|ext| config.include_ext.contains(*ext))
+            .find_map(|ext| language::detect_from_normalized_extension_if_unambiguous(ext))
+            .map(|lang| (lang.name.to_string(), Some(lang), false));
+    }
+
+    language::detect_path_if_unambiguous(path)
+        .map(|lang| (lang.name.to_string(), Some(lang), false))
+}
+
+fn needs_file_paths(config: &RunConfig) -> bool {
+    config.by_file
+        || matches!(config.format.as_str(), "csv-stream" | "sql" | "sql-insert")
+        || config.format_multi.as_deref().is_some_and(|spec| {
+            spec.split(',').any(|item| {
+                let fmt = item
+                    .split_once(':')
+                    .map(|(fmt, _)| fmt)
+                    .unwrap_or(item)
+                    .to_ascii_lowercase();
+                matches!(fmt.as_str(), "csv-stream" | "sql" | "sql-insert")
+            })
+        })
+}
+
+fn stat_path(path: &Path, config: &RunConfig) -> String {
+    if needs_file_paths(config) {
+        path.display().to_string()
+    } else {
+        String::new()
+    }
 }
 
 fn trace_counted_lines(path: &Path, contents: &str) {
