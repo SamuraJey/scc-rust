@@ -29,6 +29,12 @@ struct LineScan {
     complexity: usize,
 }
 
+#[derive(Debug, Clone, Copy)]
+enum CStyleComplexity {
+    C { include_case: bool },
+    Cpp,
+}
+
 pub fn count_text(
     path: String,
     language_name: String,
@@ -64,7 +70,9 @@ pub fn count_text(
                     language_name,
                     contents.as_bytes(),
                     no_complexity,
-                    false,
+                    CStyleComplexity::C {
+                        include_case: false,
+                    },
                     compute_character.then_some(contents),
                 );
             }
@@ -74,7 +82,17 @@ pub fn count_text(
                     language_name,
                     contents.as_bytes(),
                     no_complexity,
-                    true,
+                    CStyleComplexity::C { include_case: true },
+                    compute_character.then_some(contents),
+                );
+            }
+            Some("C++") | Some("C++ Header") => {
+                return count_c_like(
+                    path,
+                    language_name,
+                    contents.as_bytes(),
+                    no_complexity,
+                    CStyleComplexity::Cpp,
                     compute_character.then_some(contents),
                 );
             }
@@ -188,7 +206,9 @@ pub fn count_bytes_fast(
             language_name,
             bytes,
             no_complexity,
-            false,
+            CStyleComplexity::C {
+                include_case: false,
+            },
             None,
         )),
         Some("C Header") => Some(count_c_like(
@@ -196,7 +216,15 @@ pub fn count_bytes_fast(
             language_name,
             bytes,
             no_complexity,
-            true,
+            CStyleComplexity::C { include_case: true },
+            None,
+        )),
+        Some("C++") | Some("C++ Header") => Some(count_c_like(
+            path,
+            language_name,
+            bytes,
+            no_complexity,
+            CStyleComplexity::Cpp,
             None,
         )),
         _ => None,
@@ -208,7 +236,7 @@ fn count_c_like(
     language: String,
     bytes: &[u8],
     no_complexity: bool,
-    include_case_complexity: bool,
+    complexity_style: CStyleComplexity,
     character_contents: Option<&str>,
 ) -> FileStats {
     let mut stats = FileStats {
@@ -311,15 +339,13 @@ fn count_c_like(
             _ => {}
         }
         line_code = true;
-        if !no_complexity
-            && c_family_complexity_matches_with_boundary(
-                bytes,
-                i,
-                include_case_complexity,
-                at_complexity_segment_start || i == 0 || bytes[i - 1].is_ascii_whitespace(),
-            )
-        {
-            line_complexity += 1;
+        if !no_complexity && is_c_style_complexity_candidate(bytes[i], complexity_style) {
+            let prefix_boundary =
+                at_complexity_segment_start || i == 0 || bytes[i - 1].is_ascii_whitespace();
+            if c_style_complexity_matches_with_boundary(bytes, i, complexity_style, prefix_boundary)
+            {
+                line_complexity += 1;
+            }
         }
         at_complexity_segment_start = false;
         i += 1;
@@ -463,14 +489,12 @@ fn count_go(
             _ => {}
         }
         line_code = true;
-        if !no_complexity
-            && go_complexity_matches_with_boundary(
-                bytes,
-                i,
-                at_complexity_segment_start || i == 0 || is_original_whitespace_byte(bytes[i - 1]),
-            )
-        {
-            line_complexity += 1;
+        if !no_complexity && is_go_complexity_candidate(bytes[i]) {
+            let prefix_boundary =
+                at_complexity_segment_start || i == 0 || is_original_whitespace_byte(bytes[i - 1]);
+            if go_complexity_matches_with_boundary(bytes, i, prefix_boundary) {
+                line_complexity += 1;
+            }
         }
         at_complexity_segment_start = false;
         i += 1;
@@ -659,14 +683,12 @@ fn count_python(
         }
 
         line_code = true;
-        if !no_complexity
-            && python_complexity_matches_with_boundary(
-                bytes,
-                i,
-                at_complexity_segment_start || i == 0 || is_original_whitespace_byte(bytes[i - 1]),
-            )
-        {
-            line_complexity += 1;
+        if !no_complexity && is_python_complexity_candidate(bytes[i]) {
+            let prefix_boundary =
+                at_complexity_segment_start || i == 0 || is_original_whitespace_byte(bytes[i - 1]);
+            if python_complexity_matches_with_boundary(bytes, i, prefix_boundary) {
+                line_complexity += 1;
+            }
         }
         at_complexity_segment_start = false;
         i += 1;
@@ -1337,6 +1359,83 @@ fn c_family_complexity_matches_with_boundary(
     }
 }
 
+fn c_style_complexity_matches_with_boundary(
+    bytes: &[u8],
+    offset: usize,
+    style: CStyleComplexity,
+    prefix_boundary: bool,
+) -> bool {
+    match style {
+        CStyleComplexity::C { include_case } => {
+            c_family_complexity_matches_with_boundary(bytes, offset, include_case, prefix_boundary)
+        }
+        CStyleComplexity::Cpp => {
+            cpp_complexity_matches_with_boundary(bytes, offset, prefix_boundary)
+        }
+    }
+}
+
+fn is_c_family_complexity_candidate(byte: u8, include_case: bool) -> bool {
+    matches!(
+        byte,
+        b's' | b'w' | b'e' | b'f' | b'i' | b'|' | b'&' | b'!' | b'='
+    ) || (include_case && byte == b'c')
+}
+
+fn is_c_style_complexity_candidate(byte: u8, style: CStyleComplexity) -> bool {
+    match style {
+        CStyleComplexity::C { include_case } => {
+            is_c_family_complexity_candidate(byte, include_case)
+        }
+        CStyleComplexity::Cpp => is_cpp_complexity_candidate(byte),
+    }
+}
+
+fn cpp_complexity_matches_with_boundary(
+    bytes: &[u8],
+    offset: usize,
+    prefix_boundary: bool,
+) -> bool {
+    match bytes[offset] {
+        b's' if prefix_boundary => {
+            starts_with_bytes(bytes, offset, b"switch ")
+                || starts_with_bytes(bytes, offset, b"switch(")
+        }
+        b'w' if prefix_boundary => {
+            starts_with_bytes(bytes, offset, b"while ")
+                || starts_with_bytes(bytes, offset, b"while(")
+        }
+        b'c' if prefix_boundary => {
+            starts_with_bytes(bytes, offset, b"catch ")
+                || starts_with_bytes(bytes, offset, b"catch(")
+        }
+        b'e' if prefix_boundary => {
+            starts_with_bytes(bytes, offset, b"else ") || starts_with_bytes(bytes, offset, b"else{")
+        }
+        b'f' if prefix_boundary => {
+            starts_with_bytes(bytes, offset, b"for ") || starts_with_bytes(bytes, offset, b"for(")
+        }
+        b't' if prefix_boundary => {
+            starts_with_bytes(bytes, offset, b"try ") || starts_with_bytes(bytes, offset, b"try{")
+        }
+        b'i' if prefix_boundary => {
+            starts_with_bytes(bytes, offset, b"if ") || starts_with_bytes(bytes, offset, b"if(")
+        }
+        b'|' if prefix_boundary => starts_with_bytes(bytes, offset, b"|| "),
+        b'&' if prefix_boundary => starts_with_bytes(bytes, offset, b"&& "),
+        b'!' if prefix_boundary => starts_with_bytes(bytes, offset, b"!= "),
+        b'=' if prefix_boundary => starts_with_bytes(bytes, offset, b"== "),
+        _ => false,
+    }
+}
+
+fn is_cpp_complexity_candidate(byte: u8) -> bool {
+    matches!(
+        byte,
+        b's' | b'w' | b'c' | b'e' | b'f' | b't' | b'i' | b'|' | b'&' | b'!' | b'='
+    )
+}
+
 fn go_complexity_matches_with_boundary(bytes: &[u8], offset: usize, prefix_boundary: bool) -> bool {
     match bytes[offset] {
         b's' if prefix_boundary => {
@@ -1364,6 +1463,13 @@ fn go_complexity_matches_with_boundary(bytes: &[u8], offset: usize, prefix_bound
         b'=' if prefix_boundary => starts_with_bytes(bytes, offset, b"== "),
         _ => false,
     }
+}
+
+fn is_go_complexity_candidate(byte: u8) -> bool {
+    matches!(
+        byte,
+        b's' | b'e' | b'f' | b'g' | b'i' | b'|' | b'&' | b'!' | b'='
+    )
 }
 
 fn python_complexity_matches_with_boundary(
@@ -1410,6 +1516,10 @@ fn python_complexity_matches_with_boundary(
         }
         _ => false,
     }
+}
+
+fn is_python_complexity_candidate(byte: u8) -> bool {
+    matches!(byte, b'f' | b'e' | b'w' | b'm' | b't' | b'a' | b'i' | b'o')
 }
 
 fn starts_with_python_quote(bytes: &[u8], offset: usize) -> Option<PythonQuote> {
@@ -1616,6 +1726,24 @@ mod tests {
         assert_eq!(stats.lines, 3);
         assert_eq!(stats.code, 3);
         assert_eq!(stats.complexity, 3);
+    }
+
+    #[test]
+    fn cpp_fast_path_counts_cpp_specific_complexity_outside_comments_and_strings() {
+        let lang = language::language_by_name("C++").unwrap();
+        let stats = count_text(
+            "x.cpp".to_string(),
+            "C++".to_string(),
+            Some(lang),
+            "if(x) { puts(\"try{ if(\"); } else{\ntry{ run(); } catch(...) { a && b; }\n// switch(x)\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 3);
+        assert_eq!(stats.code, 2);
+        assert_eq!(stats.comments, 1);
+        assert_eq!(stats.complexity, 5);
     }
 
     #[test]
