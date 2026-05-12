@@ -145,7 +145,12 @@ fn render_tabular(
     let totals = totals(files, sort_by);
     let grand = grand_total(&totals);
     let width = if wide { 109 } else { 79 };
-    let mut s = String::with_capacity(files.len().saturating_mul(96) + totals.len() * 192 + 512);
+    let capacity = if options.by_file {
+        files.len().saturating_mul(96) + totals.len() * 192 + 512
+    } else {
+        totals.len() * 192 + 512
+    };
+    let mut s = String::with_capacity(capacity);
     let sorted_by_file = options.by_file.then(|| sorted_files(files, sort_by));
     let lang = env::var("LANG").unwrap_or_default();
 
@@ -665,7 +670,12 @@ fn json_language_summary(files: &[FileStats], by_file: bool, sort_by: &str) -> S
         }
         grouped
     });
-    let mut out = String::with_capacity(files.len().saturating_mul(384) + totals.len() * 256);
+    let capacity = if by_file {
+        files.len().saturating_mul(384) + totals.len() * 256
+    } else {
+        totals.len() * 256
+    };
+    let mut out = String::with_capacity(capacity);
     for (index, total) in totals.iter().enumerate() {
         if index > 0 {
             out.push(',');

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -83,7 +83,7 @@ pub fn detect(path: &Path, contents: &str) -> Option<&'static Language> {
     }
 
     let candidates = possible_language_indexes(&filename);
-    choose_language(&filename, contents, candidates.as_deref())
+    choose_language(&filename, contents, candidates)
 }
 
 pub fn could_detect_from_path(path: &Path) -> bool {
@@ -97,17 +97,27 @@ pub fn could_detect_from_path(path: &Path) -> bool {
         || likely_shebang_candidate(&filename)
 }
 
-pub fn detect_extension(ext: &str) -> Option<&'static str> {
-    let ext = ext.trim_start_matches('.').to_ascii_lowercase();
-    possible_language_indexes_for_extension(&ext)
-        .first()
-        .map(|&idx| LANGUAGES[idx].name)
+pub fn detect_from_normalized_extension(ext: &str, contents: &str) -> Option<&'static Language> {
+    choose_language("", contents, possible_language_indexes_for_extension(ext))
 }
 
-pub fn detect_from_extension(ext: &str, contents: &str) -> Option<&'static Language> {
-    let ext = ext.trim_start_matches('.').to_ascii_lowercase();
-    let candidates = possible_language_indexes_for_extension(&ext);
-    choose_language("", contents, Some(&candidates))
+pub fn detect_from_normalized_extension_if_unambiguous(ext: &str) -> Option<&'static Language> {
+    match possible_language_indexes_for_extension(ext)? {
+        [single] => Some(&LANGUAGES[*single]),
+        _ => None,
+    }
+}
+
+pub fn detect_path_if_unambiguous(path: &Path) -> Option<&'static Language> {
+    let filename = path.file_name()?.to_string_lossy().to_ascii_lowercase();
+    let idx = index();
+    if let Some(&language_idx) = idx.filename_to_language.get(filename.as_str()) {
+        return Some(&LANGUAGES[language_idx]);
+    }
+    match possible_language_indexes(&filename)? {
+        [single] => Some(&LANGUAGES[*single]),
+        _ => None,
+    }
 }
 
 pub fn language_by_name(name: &str) -> Option<&'static Language> {
@@ -118,7 +128,10 @@ pub fn language_by_name(name: &str) -> Option<&'static Language> {
 }
 
 pub fn language_by_extension(ext: &str) -> Option<&'static Language> {
-    detect_extension(ext).and_then(language_by_name)
+    let ext = ext.trim_start_matches('.').to_ascii_lowercase();
+    possible_language_indexes_for_extension(&ext)
+        .and_then(|languages| languages.first())
+        .map(|&idx| &LANGUAGES[idx])
 }
 
 pub fn resolve_count_as(value: &str) -> Option<&'static Language> {
@@ -129,7 +142,7 @@ pub fn file_extensions_for_filter(path: &Path) -> Vec<String> {
     let Some(name) = path.file_name().and_then(|x| x.to_str()) else {
         return Vec::new();
     };
-    let mut extensions = Vec::new();
+    let mut extensions = Vec::with_capacity(2);
     let first = file_extension(name);
     if !first.is_empty() {
         extensions.push(first.clone());
@@ -141,11 +154,19 @@ pub fn file_extensions_for_filter(path: &Path) -> Vec<String> {
     extensions
 }
 
-pub fn primary_file_extension(path: &Path) -> String {
-    path.file_name()
-        .and_then(|x| x.to_str())
-        .map(file_extension)
-        .unwrap_or_default()
+pub fn path_has_any_extension(path: &Path, extensions: &HashSet<String>) -> bool {
+    let Some(name) = path.file_name().and_then(|x| x.to_str()) else {
+        return false;
+    };
+    let first = file_extension(name);
+    if first.is_empty() {
+        return false;
+    }
+    if extensions.contains(&first) {
+        return true;
+    }
+    let second = file_extension(&first);
+    !second.is_empty() && second != first && extensions.contains(&second)
 }
 
 pub fn render_languages() -> String {
@@ -170,11 +191,11 @@ pub fn render_languages() -> String {
     out
 }
 
-fn possible_language_indexes(filename: &str) -> Option<Vec<usize>> {
+fn possible_language_indexes(filename: &str) -> Option<&'static [usize]> {
     let idx = index();
     if filename.contains('.') {
         if let Some(languages) = idx.extension_to_languages.get(filename) {
-            return Some(languages.clone());
+            return Some(languages);
         }
     }
 
@@ -184,13 +205,13 @@ fn possible_language_indexes(filename: &str) -> Option<Vec<usize>> {
     }
 
     if let Some(languages) = idx.extension_to_languages.get(extension.as_str()) {
-        return Some(languages.clone());
+        return Some(languages);
     }
 
     let fallback = file_extension(&extension);
     if fallback != extension {
         if let Some(languages) = idx.extension_to_languages.get(fallback.as_str()) {
-            return Some(languages.clone());
+            return Some(languages);
         }
     }
 
@@ -215,18 +236,18 @@ fn has_possible_language_indexes(filename: &str) -> bool {
     fallback != extension && idx.extension_to_languages.contains_key(fallback.as_str())
 }
 
-fn possible_language_indexes_for_extension(ext: &str) -> Vec<usize> {
+fn possible_language_indexes_for_extension(ext: &str) -> Option<&'static [usize]> {
     let idx = index();
     if let Some(languages) = idx.extension_to_languages.get(ext) {
-        return languages.clone();
+        return Some(languages);
     }
     let fallback = file_extension(ext);
     if fallback != ext {
         if let Some(languages) = idx.extension_to_languages.get(fallback.as_str()) {
-            return languages.clone();
+            return Some(languages);
         }
     }
-    Vec::new()
+    None
 }
 
 fn choose_language(
@@ -245,7 +266,7 @@ fn choose_language(
                 contents
             };
             let mut primary = None;
-            let mut scored = Vec::with_capacity(many.len());
+            let mut best = None::<(usize, &'static str, usize)>;
             for &candidate in many {
                 let language = &LANGUAGES[candidate];
                 if language.keywords.is_empty() && primary.is_none() {
@@ -256,10 +277,17 @@ fn choose_language(
                     .iter()
                     .filter(|keyword| search.contains(**keyword))
                     .count();
-                scored.push((score, language.name, candidate));
+                let better = match best {
+                    Some((best_score, best_name, _)) => {
+                        score > best_score || (score == best_score && language.name < best_name)
+                    }
+                    None => true,
+                };
+                if better {
+                    best = Some((score, language.name, candidate));
+                }
             }
-            scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
-            let (best_score, _, best_idx) = scored[0];
+            let (best_score, _, best_idx) = best.expect("ambiguous candidates are non-empty");
             if let Some(default_idx) = default_ambiguous_language(filename, many) {
                 let required_score = ambiguous_language_override_score(filename);
                 if best_score < required_score {
@@ -333,21 +361,20 @@ fn scan_shebang_command(line: &str) -> Option<&str> {
 }
 
 fn file_extension(name: &str) -> String {
-    let name = name.to_ascii_lowercase();
     let Some(last_dot) = name.rfind('.') else {
         return String::new();
     };
     if last_dot == 0 {
-        return name;
+        return name.to_ascii_lowercase();
     }
     let ext = &name[last_dot + 1..];
     let stem = &name[..last_dot];
     if let Some(sub_dot) = stem.rfind('.') {
         if sub_dot != 0 {
-            return format!("{}.{}", &stem[sub_dot + 1..], ext);
+            return format!("{}.{}", &stem[sub_dot + 1..], ext).to_ascii_lowercase();
         }
     }
-    ext.to_string()
+    ext.to_ascii_lowercase()
 }
 
 #[cfg(test)]

@@ -1,3 +1,32 @@
 # scc-rust benchmark evidence
 
-Run `scc-rust/scripts/bench-linux.sh` from the repository root after parity gates pass. The script records Hyperfine JSON/text artifacts in `scc-rust/benchmarks/results/` when `linux/` and `hyperfine` are available; otherwise it writes an explicit SKIP reason.
+Run the standalone all-repo Hyperfine gate from this repository root:
+
+```sh
+./scripts/bench-all.py
+```
+
+The script:
+
+- discovers every immediate directory under `benchmark_repos/`;
+- rebuilds the sibling Go oracle at `../scc/scc`;
+- rebuilds `target/release/scc`;
+- runs `default`, `-c`, `--format json`, `--by-file`, and `--include-ext`;
+- writes per-case Hyperfine JSON plus `summary.json` under
+  `benchmarks/results/hyperfine-YYYYmmdd-HHMMSS/`;
+- updates `benchmarks/results/latest-summary.json`.
+
+Useful variants:
+
+```sh
+# Do not rebuild binaries, just benchmark the existing ones.
+./scripts/bench-all.py --skip-build
+
+# Run one repo/case while iterating.
+./scripts/bench-all.py --skip-build --repo valkey --case json
+
+# Override include-ext for a repo.
+./scripts/bench-all.py --include-ext myrepo=rs,toml
+```
+
+The older `scripts/bench-linux.sh` is a historical monorepo-oriented helper.
