@@ -53,7 +53,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--go-bin", type=Path, default=root / "../scc/scc")
     parser.add_argument("--rust-bin", type=Path, default=root / "target/release/scc")
     parser.add_argument("--runs", type=int, default=5)
-    parser.add_argument("--warmup", type=int, default=1)
+    parser.add_argument("--warmup", type=int, default=3)
     parser.add_argument(
         "--repo",
         action="append",
@@ -77,10 +77,22 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Skip include_ext for repos without an explicit/default extension mapping.",
     )
-    parser.add_argument("--skip-build", action="store_true", help="Do not build Go or Rust binaries.")
-    parser.add_argument("--no-go-build", action="store_true", help="Do not rebuild the Go oracle.")
-    parser.add_argument("--no-rust-build", action="store_true", help="Do not rebuild the Rust release binary.")
-    parser.add_argument("--dry-run", action="store_true", help="Print commands without running benchmarks.")
+    parser.add_argument(
+        "--skip-build", action="store_true", help="Do not build Go or Rust binaries."
+    )
+    parser.add_argument(
+        "--no-go-build", action="store_true", help="Do not rebuild the Go oracle."
+    )
+    parser.add_argument(
+        "--no-rust-build",
+        action="store_true",
+        help="Do not rebuild the Rust release binary.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print commands without running benchmarks.",
+    )
     return parser.parse_args()
 
 
@@ -95,7 +107,9 @@ def parse_include_ext_overrides(values: list[str]) -> dict[str, str]:
             raise SystemExit(f"--include-ext must look like REPO=ext,ext: {value!r}")
         repo, extensions = value.split("=", 1)
         repo = repo.strip()
-        extensions = ",".join(ext.strip().lstrip(".") for ext in extensions.split(",") if ext.strip())
+        extensions = ",".join(
+            ext.strip().lstrip(".") for ext in extensions.split(",") if ext.strip()
+        )
         if not repo or not extensions:
             raise SystemExit(f"--include-ext must look like REPO=ext,ext: {value!r}")
         overrides[repo] = extensions
@@ -112,7 +126,9 @@ def discover_repos(repos_dir: Path, selected: list[str] | None) -> list[Path]:
         by_name = {path.name: path for path in repos}
         missing = sorted(wanted - set(by_name))
         if missing:
-            raise SystemExit(f"requested repo(s) not found under {repos_dir}: {', '.join(missing)}")
+            raise SystemExit(
+                f"requested repo(s) not found under {repos_dir}: {', '.join(missing)}"
+            )
         repos = [by_name[name] for name in selected]
 
     if not repos:
@@ -200,7 +216,13 @@ def main() -> int:
         for case in cases:
             if case == "include_ext":
                 if not include_ext:
-                    skipped.append({"repo": repo.name, "case": case, "reason": "no include-ext mapping"})
+                    skipped.append(
+                        {
+                            "repo": repo.name,
+                            "case": case,
+                            "reason": "no include-ext mapping",
+                        }
+                    )
                     print(f"SKIP {repo.name} {case}: no include-ext mapping")
                     continue
                 flags = ("--include-ext", include_ext)
