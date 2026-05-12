@@ -107,3 +107,64 @@ Also verified `./target/release/scc --languages` matches the Go oracle output by
 ## Residual behavior notes
 
 This iteration intentionally targeted walker overhead and did not attempt to change counting semantics. Existing benchmark-output residuals from earlier work remain the known parity caveat; `--languages` parity and Rust test coverage pass.
+
+## Iteration 2 — make the C++ slice use the byte scanner
+
+### Why `valkey default` had a smaller gain
+
+The `valkey --include-ext c,h` case was already mostly on the optimized C/C Header byte path, but default `valkey` also counts many secondary languages. The output includes 37 C++ files plus smaller C++ Header, Autoconf, MSBuild, Module-Definition, HTML, Ruby, Perl, and other slices. Before this iteration C++ still used the generic UTF-8 line scanner with dynamic syntax-marker checks; that made the default case spend more CPU outside the already-fast C/H path.
+
+A worker-count experiment also showed the walker thread count is noisy for this small repository, but lowering default walker parallelism helped `valkey` only inconsistently and hurt larger repos such as `cpython`/`linux`, so that route was rejected.
+
+### Change
+
+`src/count/mod.rs` now routes `C++` and `C++ Header` through the same byte-oriented comment/string scanner used by C/C Header, with a C++-specific complexity matcher for `catch`, `try`, `else{`, and the existing C-style branch/operator tokens. The C/Go/Python byte scanners also avoid complexity matcher calls for bytes that cannot start a complexity token.
+
+A targeted regression test covers C++-specific complexity outside comments and strings.
+
+### Verification
+
+Pre-iteration binary: `/tmp/scc-rust-valkey-baseline/target/release/scc`, built from commit `859f7e3`.
+Current binary: `target/release/scc` with this iteration.
+
+Current-vs-previous Rust benchmark:
+
+```text
+/tmp/scc-rust-valkey-baseline/target/release/scc benchmark_repos/valkey: 20.7 ms ± 1.7 ms
+./target/release/scc benchmark_repos/valkey:                                   18.6 ms ± 1.3 ms
+
+/tmp/scc-rust-valkey-baseline/target/release/scc --include-ext cpp ...:         8.2 ms ± 1.0 ms
+./target/release/scc --include-ext cpp ...:                                      7.5 ms ± 0.8 ms
+```
+
+Go-oracle comparison after this iteration:
+
+```sh
+./scripts/bench-all.py --skip-build --repo valkey --case default --warmup 5 --runs 25
+```
+
+Artifact: `benchmarks/results/hyperfine-20260512-220220/summary.json`
+
+Result:
+
+```text
+valkey default ratio=0.809 go=0.022112s rust=0.017890s
+```
+
+That improves the observed `valkey default` ratio from the previous targeted rerun around `0.955` to `0.809` in the latest 25-run measurement.
+
+Full-suite smoke after the iteration:
+
+```sh
+./scripts/bench-all.py --skip-build --warmup 5 --runs 7
+```
+
+Artifact: `benchmarks/results/hyperfine-20260512-220350/summary.json`
+
+Summary:
+
+```text
+GEOMEAN Rust/Go = 0.513
+ALL_RATIOS_BELOW_1 = true
+valkey default ratio=0.842 go=0.022340s rust=0.018817s
+```
