@@ -111,6 +111,26 @@ pub fn count_text(
                     compute_character.then_some(contents),
                 );
             }
+            Some("Dart" | "Java" | "JavaScript" | "TypeScript" | "TypeScript Typings") => {
+                return count_c_syntax_like(
+                    path,
+                    language_name,
+                    language.expect("matched C-syntax language"),
+                    contents.as_bytes(),
+                    no_complexity,
+                    compute_character.then_some(contents),
+                );
+            }
+            Some("HTML" | "SVG" | "XHTML" | "XML") => {
+                return count_markup_like(
+                    path,
+                    language_name,
+                    language.expect("matched markup language"),
+                    contents.as_bytes(),
+                    no_complexity,
+                    compute_character.then_some(contents),
+                );
+            }
             Some("TCL") => {
                 return count_tcl_text(
                     path,
@@ -242,7 +262,352 @@ pub fn count_bytes_fast(
             CStyleComplexity::Cpp,
             None,
         )),
+        Some("Dart" | "Java" | "JavaScript" | "TypeScript" | "TypeScript Typings") => {
+            Some(count_c_syntax_like(
+                path,
+                language_name,
+                language.expect("matched C-syntax language"),
+                bytes,
+                no_complexity,
+                None,
+            ))
+        }
+        Some("HTML" | "SVG" | "XHTML" | "XML") => Some(count_markup_like(
+            path,
+            language_name,
+            language.expect("matched markup language"),
+            bytes,
+            no_complexity,
+            None,
+        )),
         _ => None,
+    }
+}
+
+fn count_markup_like(
+    path: String,
+    language: String,
+    syntax: &Language,
+    bytes: &[u8],
+    no_complexity: bool,
+    character_contents: Option<&str>,
+) -> FileStats {
+    let mut stats = FileStats {
+        path,
+        language,
+        bytes: bytes.len(),
+        ..FileStats::default()
+    };
+    if let Some(contents) = character_contents {
+        record_character_lengths(&mut stats, contents);
+    }
+    if bytes.is_empty() {
+        return stats;
+    }
+
+    let mut line_start = 0usize;
+    let mut line_code = false;
+    let mut line_comment = false;
+    let mut in_block = false;
+    let mut in_quote = false;
+    let mut escaped = false;
+    let mut line_complexity = 0usize;
+    let mut i = 0usize;
+
+    while i < bytes.len() {
+        if bytes[i] == b'\n' {
+            finish_counted_line(
+                &mut stats,
+                line_code || in_quote,
+                line_comment || in_block,
+                line_complexity,
+                no_complexity,
+            );
+            i += 1;
+            line_start = i;
+            line_code = in_quote;
+            line_comment = in_block;
+            line_complexity = 0;
+            escaped = false;
+            continue;
+        }
+
+        if in_block {
+            line_comment = true;
+            if starts_with_bytes(bytes, i, b"-->") {
+                in_block = false;
+                i += 3;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+
+        if in_quote {
+            line_code = true;
+            if escaped {
+                escaped = false;
+                i += 1;
+            } else if bytes[i] == b'\\' {
+                escaped = true;
+                i += 1;
+            } else if bytes[i] == b'"' {
+                in_quote = false;
+                i += 1;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+
+        match bytes[i] {
+            b' ' | b'\t' | b'\r' => {
+                i += 1;
+                continue;
+            }
+            b'<' if starts_with_bytes(bytes, i, b"<!--") => {
+                line_comment = true;
+                in_block = true;
+                i += 4;
+                continue;
+            }
+            b'"' if c_syntax_quote_enabled(syntax, b'"') && !is_escaped_c_quote_start(bytes, i) => {
+                line_code = true;
+                in_quote = true;
+                escaped = false;
+                i += 1;
+                continue;
+            }
+            _ => {}
+        }
+
+        line_code = true;
+        if !no_complexity && c_syntax_complexity_candidate(syntax, bytes[i]) {
+            let prefix_boundary = i == 0
+                || bytes
+                    .get(i - 1)
+                    .is_some_and(|byte| is_original_whitespace_byte(*byte));
+            if prefix_boundary
+                && go_trie_style_match_at_with_limit(
+                    bytes,
+                    i,
+                    bytes.len(),
+                    syntax.complexity_checks,
+                )
+            {
+                line_complexity += 1;
+            }
+            if go_trie_style_match_at_with_limit(
+                bytes,
+                i,
+                bytes.len(),
+                syntax.complexity_checks_postfix,
+            ) && !go_trie_style_match_at_with_limit(
+                bytes,
+                i,
+                bytes.len(),
+                syntax.complexity_checks_postfix_excludes,
+            ) {
+                line_complexity += 1;
+            }
+        }
+        i += 1;
+    }
+
+    if line_start < bytes.len() {
+        finish_counted_line(
+            &mut stats,
+            line_code || in_quote,
+            line_comment || in_block,
+            line_complexity,
+            no_complexity,
+        );
+    }
+    stats
+}
+
+fn count_c_syntax_like(
+    path: String,
+    language: String,
+    syntax: &Language,
+    bytes: &[u8],
+    no_complexity: bool,
+    character_contents: Option<&str>,
+) -> FileStats {
+    let mut stats = FileStats {
+        path,
+        language,
+        bytes: bytes.len(),
+        ..FileStats::default()
+    };
+    if let Some(contents) = character_contents {
+        record_character_lengths(&mut stats, contents);
+    }
+    if bytes.is_empty() {
+        return stats;
+    }
+
+    let mut line_start = 0usize;
+    let mut line_code = false;
+    let mut line_comment = false;
+    let mut in_block = false;
+    let mut quote = None::<u8>;
+    let mut escaped = false;
+    let mut line_complexity = 0usize;
+    let mut i = 0usize;
+
+    while i < bytes.len() {
+        if bytes[i] == b'\n' {
+            finish_counted_line(
+                &mut stats,
+                line_code || quote.is_some(),
+                line_comment || in_block,
+                line_complexity,
+                no_complexity,
+            );
+            i += 1;
+            line_start = i;
+            line_code = quote.is_some();
+            line_comment = in_block;
+            line_complexity = 0;
+            escaped = false;
+            continue;
+        }
+
+        if in_block {
+            line_comment = true;
+            if starts_with_bytes(bytes, i, b"*/") {
+                in_block = false;
+                i += 2;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+
+        if let Some(end_quote) = quote {
+            line_code = true;
+            if escaped {
+                escaped = false;
+                i += 1;
+            } else if bytes[i] == b'\\' {
+                escaped = true;
+                i += 1;
+            } else if bytes[i] == end_quote {
+                quote = None;
+                i += 1;
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+
+        match bytes[i] {
+            b' ' | b'\t' | b'\r' => {
+                i += 1;
+                continue;
+            }
+            b'/' if starts_with_bytes(bytes, i, b"/*") => {
+                line_comment = true;
+                in_block = true;
+                i += 2;
+                continue;
+            }
+            b'/' if starts_with_bytes(bytes, i, b"//") => {
+                line_comment = true;
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+                continue;
+            }
+            b'"' | b'\'' | b'`'
+                if c_syntax_quote_enabled(syntax, bytes[i])
+                    && !is_escaped_c_quote_start(bytes, i) =>
+            {
+                line_code = true;
+                quote = Some(bytes[i]);
+                escaped = false;
+                i += 1;
+                continue;
+            }
+            _ => {}
+        }
+
+        line_code = true;
+        if !no_complexity && c_syntax_complexity_candidate(syntax, bytes[i]) {
+            let prefix_boundary = i == 0
+                || bytes
+                    .get(i - 1)
+                    .is_some_and(|byte| is_original_whitespace_byte(*byte));
+            if prefix_boundary
+                && go_trie_style_match_at_with_limit(
+                    bytes,
+                    i,
+                    bytes.len(),
+                    syntax.complexity_checks,
+                )
+            {
+                line_complexity += 1;
+            }
+            if go_trie_style_match_at_with_limit(
+                bytes,
+                i,
+                bytes.len(),
+                syntax.complexity_checks_postfix,
+            ) && !go_trie_style_match_at_with_limit(
+                bytes,
+                i,
+                bytes.len(),
+                syntax.complexity_checks_postfix_excludes,
+            ) {
+                line_complexity += 1;
+            }
+        }
+        i += 1;
+    }
+
+    if line_start < bytes.len() {
+        finish_counted_line(
+            &mut stats,
+            line_code || quote.is_some(),
+            line_comment || in_block,
+            line_complexity,
+            no_complexity,
+        );
+    }
+    stats
+}
+
+fn c_syntax_quote_enabled(syntax: &Language, quote: u8) -> bool {
+    syntax
+        .quotes
+        .iter()
+        .any(|candidate| candidate.start.as_bytes() == [quote].as_slice())
+}
+
+fn c_syntax_complexity_candidate(syntax: &Language, byte: u8) -> bool {
+    match syntax.name {
+        "Dart" | "SVG" => matches!(
+            byte,
+            b's' | b'w' | b'e' | b'f' | b'i' | b'|' | b'&' | b'!' | b'='
+        ),
+        "Java" => matches!(
+            byte,
+            b'f' | b's' | b'w' | b'c' | b'e' | b't' | b'i' | b'|' | b'&' | b'!' | b'='
+        ),
+        "JavaScript" => matches!(
+            byte,
+            b's' | b'w' | b'e' | b'f' | b'?' | b'i' | b'|' | b'&' | b'!' | b'='
+        ),
+        "TypeScript" | "TypeScript Typings" => matches!(
+            byte,
+            b's' | b'w' | b'e' | b'c' | b'f' | b'!' | b'=' | b'i' | b'|' | b'&' | b'?'
+        ),
+        _ => syntax
+            .complexity_checks
+            .iter()
+            .chain(syntax.complexity_checks_postfix.iter())
+            .any(|needle| needle.as_bytes().first() == Some(&byte)),
     }
 }
 
@@ -279,6 +644,21 @@ fn count_c_like(
     let mut i = 0usize;
 
     while i < bytes.len() {
+        if !in_block && !in_string && !in_char && i == line_start {
+            if let Some(next_i) =
+                try_count_c_like_plain_line(&mut stats, bytes, i, no_complexity, complexity_style)
+            {
+                i = next_i;
+                line_start = i;
+                line_code = false;
+                line_comment = false;
+                line_complexity = 0;
+                at_complexity_segment_start = true;
+                escaped = false;
+                continue;
+            }
+        }
+
         if bytes[i] == b'\n' {
             finish_counted_line(
                 &mut stats,
@@ -402,6 +782,53 @@ fn count_c_like(
         );
     }
     stats
+}
+
+fn try_count_c_like_plain_line(
+    stats: &mut FileStats,
+    bytes: &[u8],
+    start: usize,
+    no_complexity: bool,
+    complexity_style: CStyleComplexity,
+) -> Option<usize> {
+    let mut end = start;
+    while end < bytes.len() && bytes[end] != b'\n' {
+        if matches!(bytes[end], b'/' | b'"' | b'\'') {
+            return None;
+        }
+        end += 1;
+    }
+
+    let line = &bytes[start..end];
+    stats.lines += 1;
+    if line.iter().all(|byte| matches!(byte, b' ' | b'\t' | b'\r')) {
+        stats.blanks += 1;
+    } else {
+        stats.code += 1;
+        if !no_complexity {
+            stats.complexity += c_style_complexity_count(line, complexity_style);
+        }
+    }
+
+    Some(if end < bytes.len() { end + 1 } else { end })
+}
+
+fn c_style_complexity_count(bytes: &[u8], style: CStyleComplexity) -> usize {
+    let mut count = 0usize;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if is_c_style_complexity_candidate(bytes[i], style) {
+            let prefix_boundary = i == 0
+                || bytes
+                    .get(i - 1)
+                    .is_some_and(|byte| byte.is_ascii_whitespace());
+            if c_style_complexity_matches_with_boundary(bytes, i, style, prefix_boundary) {
+                count += 1;
+            }
+        }
+        i += 1;
+    }
+    count
 }
 
 fn count_go(
@@ -1709,15 +2136,18 @@ fn count_prefix_boundary_matches_once_per_offset_in_range(
         return 0;
     }
     let bytes = text.as_bytes();
-    (start..end)
-        .filter(|index| {
-            (*index == 0
-                || bytes
-                    .get(index - 1)
-                    .is_some_and(|byte| is_original_whitespace_byte(*byte)))
-                && go_trie_style_match_at_with_limit(bytes, *index, end, needles)
-        })
-        .count()
+    let mut count = 0usize;
+    for index in start..end {
+        if (index == 0
+            || bytes
+                .get(index - 1)
+                .is_some_and(|byte| is_original_whitespace_byte(*byte)))
+            && go_trie_style_match_at_with_limit(bytes, index, end, needles)
+        {
+            count += 1;
+        }
+    }
+    count
 }
 
 fn count_postfix_matches_once_per_offset_in_range(
@@ -1731,14 +2161,15 @@ fn count_postfix_matches_once_per_offset_in_range(
         return 0;
     }
     let bytes = text.as_bytes();
-    (start..end)
-        .filter(|index| {
-            go_trie_style_match_at_with_limit(bytes, *index, end, needles)
-                && !excludes
-                    .iter()
-                    .any(|exclude| !exclude.is_empty() && text[*index..].starts_with(exclude))
-        })
-        .count()
+    let mut count = 0usize;
+    for index in start..end {
+        if go_trie_style_match_at_with_limit(bytes, index, end, needles)
+            && !go_trie_style_match_at_with_limit(bytes, index, end, excludes)
+        {
+            count += 1;
+        }
+    }
+    count
 }
 
 fn go_trie_style_match_at_with_limit(
@@ -1747,31 +2178,32 @@ fn go_trie_style_match_at_with_limit(
     limit: usize,
     needles: &[&str],
 ) -> bool {
-    let mut depth = 0usize;
-    let mut terminal = false;
-    loop {
-        if offset + depth >= limit {
-            return terminal;
+    let Some(&first) = text.get(offset) else {
+        return false;
+    };
+    let mut max_depth = 0usize;
+    let mut terminal_at_max_depth = false;
+    for needle in needles {
+        let needle = needle.as_bytes();
+        if needle.first() != Some(&first) {
+            continue;
         }
-        let Some(current) = text.get(offset + depth).copied() else {
-            return terminal;
-        };
-        let prefix = &text[offset..offset + depth];
-        let mut has_child = false;
-        let mut next_terminal = false;
-        for needle in needles.iter().filter(|needle| !needle.is_empty()) {
-            let needle = needle.as_bytes();
-            if needle.len() > depth && needle[..depth] == *prefix && needle[depth] == current {
-                has_child = true;
-                next_terminal |= needle.len() == depth + 1;
-            }
+
+        let max = needle.len().min(limit.saturating_sub(offset));
+        let mut depth = 0usize;
+        while depth < max && text[offset + depth] == needle[depth] {
+            depth += 1;
         }
-        if !has_child {
-            return terminal;
+
+        if depth > max_depth {
+            max_depth = depth;
+            terminal_at_max_depth = depth == needle.len();
+        } else if depth == max_depth && depth == needle.len() {
+            terminal_at_max_depth = true;
         }
-        terminal = next_terminal;
-        depth += 1;
     }
+
+    max_depth > 0 && terminal_at_max_depth
 }
 
 fn is_original_whitespace_byte(byte: u8) -> bool {
