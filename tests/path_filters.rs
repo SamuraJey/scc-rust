@@ -593,6 +593,25 @@ fn anchored_directory_wildcard_gitignore_keeps_root_files() {
 }
 
 #[test]
+fn anchored_file_wildcard_matches_root_only() {
+    let dir = std::env::temp_dir().join(format!(
+        "scc-rust-root-file-wildcard-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("nested")).unwrap();
+    fs::write(dir.join(".gitignore"), "/*.yml\n").unwrap();
+    fs::write(dir.join("root.yml"), "root: true\n").unwrap();
+    fs::write(dir.join("nested").join("ci.yml"), "nested: true\n").unwrap();
+    fs::write(dir.join("keep.yaml"), "keep: true\n").unwrap();
+
+    let stdout = by_file_csv(&dir, &[]);
+    assert!(!stdout.contains("root.yml"), "stdout={stdout}");
+    assert!(stdout.contains("nested/ci.yml"), "stdout={stdout}");
+    assert!(stdout.contains("keep.yaml"), "stdout={stdout}");
+}
+
+#[test]
 fn gitignore_character_classes_and_escapes_match_original() {
     let dir = std::env::temp_dir().join(format!("scc-rust-gitignore-esc-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
@@ -647,6 +666,111 @@ fn ignore_negation_reincludes_later_matching_paths() {
     let stdout = by_file_csv(&dir, &[]);
     assert!(stdout.contains("keep.rs"), "stdout={stdout}");
     assert!(!stdout.contains("drop.rs"), "stdout={stdout}");
+}
+
+#[test]
+fn ignore_negation_reincludes_root_directories() {
+    let dir = std::env::temp_dir().join(format!(
+        "scc-rust-ignore-root-dir-negation-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join(".gitignore"), "/*\n!/*/\n").unwrap();
+    fs::write(dir.join("root.txt"), "root\n").unwrap();
+    fs::write(dir.join("src").join("main.rs"), "fn main() {}\n").unwrap();
+
+    let stdout = by_file_csv(&dir, &[]);
+    assert!(
+        stdout.contains("src/main.rs"),
+        "negated root directories should be traversed: {stdout}"
+    );
+    assert!(!stdout.contains("root.txt"), "stdout={stdout}");
+}
+
+#[test]
+fn ignore_negation_reincludes_nested_directory_name() {
+    let dir = std::env::temp_dir().join(format!(
+        "scc-rust-ignore-nested-dir-negation-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("fixtures/.dart_tool")).unwrap();
+    fs::write(dir.join(".gitignore"), ".dart_tool/\n").unwrap();
+    fs::write(dir.join("fixtures/.gitignore"), "!.dart_tool\n").unwrap();
+    fs::write(
+        dir.join("fixtures/.dart_tool/package_config.json"),
+        "{\"ok\":true}\n",
+    )
+    .unwrap();
+
+    let stdout = by_file_csv(&dir, &[]);
+    assert!(
+        stdout.contains("package_config.json"),
+        "nested negation should reinclude the directory and its children: {stdout}"
+    );
+}
+
+#[test]
+fn ignore_negation_reincludes_directory_path_children() {
+    let dir = std::env::temp_dir().join(format!(
+        "scc-rust-ignore-path-dir-negation-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("templates/.idea/runConfigurations")).unwrap();
+    fs::write(dir.join(".gitignore"), ".idea/\n!templates/**/.idea\n").unwrap();
+    fs::write(
+        dir.join("templates/.idea/runConfigurations/app.xml"),
+        "<app />\n",
+    )
+    .unwrap();
+
+    let stdout = by_file_csv(&dir, &[]);
+    assert!(
+        stdout.contains("app.xml"),
+        "path negation should reinclude directory children: {stdout}"
+    );
+}
+
+#[test]
+fn ignore_double_star_matches_zero_or_more_directories() {
+    let dir = std::env::temp_dir().join(format!(
+        "scc-rust-ignore-double-star-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("fixtures/nested")).unwrap();
+    fs::write(dir.join(".gitignore"), "*.hcl\n!fixtures/**/*.hcl\n").unwrap();
+    fs::write(dir.join("drop.hcl"), "drop = true\n").unwrap();
+    fs::write(dir.join("fixtures/config.hcl"), "keep = true\n").unwrap();
+    fs::write(dir.join("fixtures/nested/config.hcl"), "keep = true\n").unwrap();
+
+    let stdout = by_file_csv(&dir, &[]);
+    assert!(!stdout.contains("drop.hcl"), "stdout={stdout}");
+    assert!(stdout.contains("fixtures/config.hcl"), "stdout={stdout}");
+    assert!(
+        stdout.contains("fixtures/nested/config.hcl"),
+        "stdout={stdout}"
+    );
+}
+
+#[test]
+fn ignore_double_star_slash_respects_component_boundaries() {
+    let dir = std::env::temp_dir().join(format!(
+        "scc-rust-ignore-double-star-boundary-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("examples/app/about")).unwrap();
+    fs::create_dir_all(dir.join("examples/app/out")).unwrap();
+    fs::write(dir.join(".gitignore"), "examples/**/out/*\n").unwrap();
+    fs::write(dir.join("examples/app/about/profile.tsx"), "export {}\n").unwrap();
+    fs::write(dir.join("examples/app/out/page.tsx"), "export {}\n").unwrap();
+
+    let stdout = by_file_csv(&dir, &[]);
+    assert!(stdout.contains("about/profile.tsx"), "stdout={stdout}");
+    assert!(!stdout.contains("out/page.tsx"), "stdout={stdout}");
 }
 
 fn by_file_csv(dir: &std::path::Path, extra_args: &[&str]) -> String {

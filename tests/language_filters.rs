@@ -60,6 +60,25 @@ fn include_exclude_ext_and_count_as_affect_counted_languages() {
 }
 
 #[test]
+fn compound_extension_falls_back_to_known_suffix() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-compound-ext-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("pubspec.lock.json"), "{\"ok\":true}\n").unwrap();
+
+    let out = Command::new(bin())
+        .args(["--by-file", "-f", "csv", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("JSON,") && stdout.contains("pubspec.lock.json"),
+        "compound .lock.json files should be counted by their JSON suffix: {stdout}"
+    );
+}
+
+#[test]
 fn remap_all_applies_content_markers_to_detected_files() {
     let dir = std::env::temp_dir().join(format!("scc-rust-remap-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
