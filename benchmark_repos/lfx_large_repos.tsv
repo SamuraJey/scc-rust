@@ -1,0 +1,55 @@
+name	dir	url	notes
+Expensify	expensify	https://github.com/Expensify/App.git	Representative public Expensify application repository.
+OpenJDK	openjdk	https://github.com/openjdk/jdk.git	Main OpenJDK repository.
+Node.js	nodejs	https://github.com/nodejs/node.git	Main Node.js repository.
+Trilinos	trilinos	https://github.com/trilinos/Trilinos.git	Main Trilinos repository.
+Chromium	chromium	https://chromium.googlesource.com/chromium/src.git	Main Chromium source repository.
+Odoo	odoo	https://github.com/odoo/odoo.git	Main Odoo repository.
+CMSSW	cmssw	https://github.com/cms-sw/cmssw.git	Main CMSSW repository.
+DeepRec	deeprec	https://github.com/DeepRec-AI/DeepRec.git	Main DeepRec repository.
+.NET runtime	dotnet-runtime	https://github.com/dotnet/runtime.git	Main .NET runtime repository.
+Egeria	egeria	https://github.com/odpi/egeria.git	Main Egeria repository.
+CBT Tape	cbt-tape	https://github.com/mainframed/CBTTAPE.git	Public GitHub archive of extracted CBT Tape files.
+WebKit	webkit	https://github.com/WebKit/WebKit.git	Main WebKit mirror.
+gRPC	grpc	https://github.com/grpc/grpc.git	Main gRPC repository.
+Kubernetes	kubernetes	https://github.com/kubernetes/kubernetes.git	Main Kubernetes repository.
+KubeVirt	kubevirt	https://github.com/kubevirt/kubevirt.git	Main KubeVirt repository.
+Anuket	anuket	https://github.com/anuket-project/anuket-specifications.git	Representative Anuket specifications repository; LFX project is aggregate.
+Meshery	meshery	https://github.com/meshery/meshery.git	Main Meshery repository.
+PX4	px4	https://github.com/PX4/PX4-Autopilot.git	Main PX4 Autopilot repository.
+NixOS	nixos	https://github.com/NixOS/nixpkgs.git	Main NixOS package repository.
+OpenTofu	opentofu	https://github.com/opentofu/opentofu.git	Main OpenTofu repository.
+Ceph	ceph	https://github.com/ceph/ceph.git	Main Ceph repository.
+Upstream MultiPath TCP Linux Kernel Development	mptcp	https://github.com/multipath-tcp/mptcp_net-next.git	Main MPTCP upstream development repository.
+Zephyr Project	zephyr	https://github.com/zephyrproject-rtos/zephyr.git	Main Zephyr repository.
+OpenSearch	opensearch	https://github.com/opensearch-project/OpenSearch.git	Main OpenSearch repository.
+Istio	istio	https://github.com/istio/istio.git	Main Istio repository.
+PHP Interpreter	php-src	https://github.com/php/php-src.git	Main PHP interpreter repository.
+Cloud Native Computing Foundation (CNCF)	cncf	https://github.com/cncf/landscape.git	Representative CNCF repository; LFX project is aggregate.
+Arras	arras	https://github.com/dreamworksanimation/arras4_core.git	Primary Arras core repository.
+AMReX	amrex	https://github.com/AMReX-Codes/amrex.git	Main AMReX repository.
+Storybook	storybook	https://github.com/storybookjs/storybook.git	Main Storybook repository.
+Servo Project	servo	https://github.com/servo/servo.git	Main Servo repository.
+Backstage	backstage	https://github.com/backstage/backstage.git	Main Backstage repository.
+Open 3D Engine Project (O3DE)	o3de	https://github.com/o3de/o3de.git	Main O3DE repository.
+Carvel	carvel	https://github.com/carvel-dev/ytt.git	Representative Carvel tool repository; LFX project is aggregate.
+Occlum	occlum	https://github.com/occlum/occlum.git	Main Occlum repository.
+Vitess	vitess	https://github.com/vitessio/vitess.git	Main Vitess repository.
+Raspberry Pi Kernel	raspberry-pi-linux	https://github.com/raspberrypi/linux.git	Main Raspberry Pi kernel repository.
+Keycloak	keycloak	https://github.com/keycloak/keycloak.git	Main Keycloak repository.
+Podman Container Tools	podman	https://github.com/containers/podman.git	Main Podman repository.
+Gentoo	gentoo	https://github.com/gentoo/gentoo.git	Main Gentoo repository.
+Envoy	envoy	https://github.com/envoyproxy/envoy.git	Main Envoy repository.
+Kube-OVN	kube-ovn	https://github.com/kubeovn/kube-ovn.git	Main Kube-OVN repository.
+Sentry	sentry	https://github.com/getsentry/sentry.git	Main Sentry repository.
+KubeEdge	kubeedge	https://github.com/kubeedge/kubeedge.git	Main KubeEdge repository.
+Multipaz	multipaz	https://github.com/openwallet-foundation-labs/identity-credential.git	Best-effort current Multipaz repository mapping.
+PyTorch	pytorch	https://github.com/pytorch/pytorch.git	Main PyTorch repository.
+Milvus	milvus	https://github.com/milvus-io/milvus.git	Main Milvus repository.
+Next.js	nextjs	https://github.com/vercel/next.js.git	Main Next.js repository.
+OpenSSL	openssl	https://github.com/openssl/openssl.git	Main OpenSSL repository.
+OpenBao	openbao	https://github.com/openbao/openbao.git	Main OpenBao repository.
+Containerd	containerd	https://github.com/containerd/containerd.git	Main containerd repository.
+Flutter	flutter	https://github.com/flutter/flutter.git	Main Flutter repository.
+Ant Design	ant-design	https://github.com/ant-design/ant-design.git	Main Ant Design repository.
+Prometheus	prometheus	https://github.com/prometheus/prometheus.git	Main Prometheus repository.

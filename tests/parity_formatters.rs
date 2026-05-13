@@ -258,6 +258,18 @@ fn formatter_structures_follow_original_shapes() {
     assert!(locomo.contains("LOCOMO LLM Cost Estimate (medium)"));
     assert!(locomo.contains("Tokens Required (in/out)"));
 
+    let by_file_tabular = run_format(fixture, "tabular", &["--by-file"]);
+    assert!(
+        by_file_tabular.contains(
+            "fixtures/simple/main.rs             6         0         1          5          1"
+        ),
+        "tabular --by-file rows should omit the language Files column: {by_file_tabular}"
+    );
+    assert!(
+        !by_file_tabular.contains("fixtures/simple/main.rs      1         6"),
+        "tabular --by-file rows must not print a per-file count column: {by_file_tabular}"
+    );
+
     let locomo_json2 = run_format(fixture, "json2", &["--locomo"]);
     assert!(locomo_json2.contains("\"estimatedLLMCost\":"));
     assert!(locomo_json2.contains("\"estimatedLLMPreset\":\"medium\""));
@@ -283,6 +295,44 @@ fn formatter_structures_follow_original_shapes() {
             && sql_project.contains("', 'demo-project',"),
         "sql={sql_project}"
     );
+}
+
+#[test]
+fn tabular_by_file_truncates_long_paths_like_original() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-by-file-format-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("very/long/path/that/needs/trimming")).unwrap();
+    fs::write(
+        dir.join("very/long/path/that/needs/trimming/example.rs"),
+        "fn main() {}\n",
+    )
+    .unwrap();
+
+    let stdout = Command::new(bin())
+        .args(["--by-file", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(stdout.status.success());
+    let output = String::from_utf8(stdout.stdout).unwrap();
+    let file_row = output
+        .lines()
+        .find(|line| line.contains("example.rs"))
+        .unwrap_or_else(|| panic!("missing file row in output:\n{output}"));
+    assert!(
+        file_row.starts_with('~'),
+        "long by-file path should be left-truncated with ~: {file_row:?}"
+    );
+    assert!(
+        !file_row.contains("      1         1"),
+        "file row should not include a Files column before line count: {file_row:?}"
+    );
+    assert!(
+        file_row.len() <= 79,
+        "file row should fit the short tabular width: len={} row={file_row:?}",
+        file_row.len()
+    );
+
+    let _ = fs::remove_dir_all(&dir);
 }
 
 fn run_format(fixture: &str, format: &str, extra: &[&str]) -> String {

@@ -145,7 +145,12 @@ fn render_tabular(
     let totals = totals(files, sort_by);
     let grand = grand_total(&totals);
     let width = if wide { 109 } else { 79 };
-    let mut s = String::with_capacity(files.len().saturating_mul(96) + totals.len() * 192 + 512);
+    let capacity = if options.by_file {
+        files.len().saturating_mul(96) + totals.len() * 192 + 512
+    } else {
+        totals.len() * 192 + 512
+    };
+    let mut s = String::with_capacity(capacity);
     let sorted_by_file = options.by_file.then(|| sorted_files(files, sort_by));
     let lang = env::var("LANG").unwrap_or_default();
 
@@ -251,10 +256,10 @@ fn push_total_row(s: &mut String, total: &Total, wide: bool, lang: &str) {
 
 fn push_file_row(s: &mut String, file: &FileStats, wide: bool) {
     if wide {
+        let path = trim_file_path_for_original(&file.path, 42);
         s.push_str(&format!(
-            "{:<35} {:>6} {:>9} {:>8} {:>9} {:>8} {:>10} {:>16.2}\n",
-            file.path,
-            1,
+            "{:<43} {:>9} {:>8} {:>9} {:>8} {:>10} {:>16.2}\n",
+            path,
             file.lines,
             file.blanks,
             file.comments,
@@ -263,9 +268,10 @@ fn push_file_row(s: &mut String, file: &FileStats, wide: bool) {
             complexity_weight(file.complexity, file.code)
         ));
     } else {
+        let path = trim_file_path_for_original(&file.path, 26);
         s.push_str(&format!(
-            "{:<22} {:>6} {:>9} {:>8} {:>9} {:>8} {:>10}\n",
-            file.path, 1, file.lines, file.blanks, file.comments, file.code, file.complexity
+            "{:<27} {:>9} {:>9} {:>9} {:>10} {:>10}\n",
+            path, file.lines, file.blanks, file.comments, file.code, file.complexity
         ));
     }
 }
@@ -665,7 +671,12 @@ fn json_language_summary(files: &[FileStats], by_file: bool, sort_by: &str) -> S
         }
         grouped
     });
-    let mut out = String::with_capacity(files.len().saturating_mul(384) + totals.len() * 256);
+    let capacity = if by_file {
+        files.len().saturating_mul(384) + totals.len() * 256
+    } else {
+        totals.len() * 256
+    };
+    let mut out = String::with_capacity(capacity);
     for (index, total) in totals.iter().enumerate() {
         if index > 0 {
             out.push(',');
@@ -1425,6 +1436,17 @@ fn truncate_for_original(value: &str, limit: usize) -> String {
         end -= 1;
     }
     format!("{}…", &value[..end])
+}
+
+fn trim_file_path_for_original(value: &str, limit: usize) -> String {
+    let chars = value.chars().collect::<Vec<_>>();
+    if chars.len() <= limit {
+        return value.to_string();
+    }
+    let keep = limit.saturating_sub(1);
+    let start = chars.len().saturating_sub(keep);
+    let suffix = chars[start..].iter().collect::<String>().trim().to_string();
+    format!("~{suffix}")
 }
 
 fn esc(s: &str) -> String {
