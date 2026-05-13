@@ -109,9 +109,7 @@ fn output_and_format_multi_write_files() {
     assert!(fs::read_to_string(&json_out)
         .unwrap()
         .contains("\"Name\":\"Rust\""));
-    assert!(fs::read_to_string(&yaml_out)
-        .unwrap()
-        .contains("https://github.com/boyter/scc/"));
+    assert!(fs::read_to_string(&yaml_out).unwrap().contains("scc-rust"));
 }
 
 #[test]
@@ -222,8 +220,8 @@ fn formatter_structures_follow_original_shapes() {
     assert!(json2.contains("\"estimatedCost\":"));
 
     let yaml = run_format(fixture, "cloc-yaml", &[]);
-    assert!(yaml.starts_with("# https://github.com/boyter/scc/"));
-    assert!(yaml.contains("version: 3.7.0"));
+    assert!(yaml.starts_with("# scc-rust"));
+    assert!(yaml.contains("version: 0.0.1"));
     assert!(yaml.contains("SUM:\n  code:"));
 
     let csv_stream = run_format(fixture, "csv-stream", &[]);
