@@ -30,3 +30,29 @@ Useful variants:
 ```
 
 The older `scripts/bench-linux.sh` is a historical monorepo-oriented helper.
+
+## HTML reports
+
+Generate a self-contained visual report for any `bench-all.py` result folder:
+
+```sh
+./scripts/report-hyperfine.py benchmarks/results/hyperfine-YYYYmmdd-HHMMSS
+```
+
+This writes `report.html` into that result directory. The report includes:
+
+- repo × scenario heatmap for `rust/go` ratios;
+- weak-case and strongest-speedup bar charts;
+- raw Hyperfine timing distribution boxplots for the weakest cases;
+- sortable-by-reading tables with Go/Rust means, ratios, and speedups.
+
+Compare two result folders:
+
+```sh
+./scripts/report-hyperfine.py \
+  benchmarks/results/hyperfine-new \
+  --compare benchmarks/results/hyperfine-old \
+  -o /tmp/scc-hyperfine-compare.html
+```
+
+In compare mode, negative `ratio delta` means the new run improved.
