@@ -85,3 +85,24 @@ This Rust implementation normally preserves Go `scc` user-facing behavior. The e
 - **Why this is a Go bug:** a valid JSON file should still be countable when the filename has an extra compound segment before `.json`.
 - **Rust behavior:** falls back from an unknown compound extension to the known suffix. Regression: `compound_extension_falls_back_to_known_suffix` in `tests/language_filters.rs`.
 - **Intentional divergence:** repositories containing `*.lock.json` data, such as NixOS, can have additional JSON files counted by Rust.
+
+## 13. Empty Python raw strings keep string state in Go
+
+- **Go behavior:** an empty Python raw string literal such as `r''` or `r""` can leave the scanner in string state and count following blank/comment lines as code.
+- **Why this is a Go bug:** the literal closes immediately at the second quote; the raw-string prefix changes escaping rules, not delimiter lifetime.
+- **Rust behavior:** closes empty raw single- and double-quoted Python strings immediately.
+- **Intentional divergence:** WebKit Python files such as `save-beacon.py` can have fewer Rust code lines and more blank lines than Go after an empty raw string.
+
+## 14. C/C++ character literals containing `"` can leak string state in Go
+
+- **Go behavior:** C/C++ character literals like `'"'` can be treated as opening a double-quoted string, suppressing later complexity markers and hiding later comments until another `"` is encountered.
+- **Why this is a Go bug:** the double quote is data inside a character literal, not a string delimiter.
+- **Rust behavior:** skips single-quoted C/C++ character literals as code without entering double-quote string state. Regression: `cpp_character_literal_double_quote_does_not_leak_string_state` in `src/count/mod.rs`.
+- **Intentional divergence:** C/C++ files can report different code/comment/blank and complexity totals when Go's leaked string state masks later comments or control-flow markers.
+
+## 15. Form-feed-prefixed line comments can be counted as code in Go
+
+- **Go behavior:** a Perl line beginning with form feed before `#`, for example `\f# section`, can be counted as code rather than a line comment.
+- **Why this is a Go bug:** form feed is whitespace in source text; after skipping it, `#` still starts the Perl line comment.
+- **Rust behavior:** treats form feed as whitespace in generic language scanning, so the line is counted as comment.
+- **Intentional divergence:** Perl assembler generator files in WebKit can have fewer Rust code lines and more comment lines than Go for form-feed section separators.
