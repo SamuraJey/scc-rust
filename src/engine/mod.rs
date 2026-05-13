@@ -100,6 +100,7 @@ struct IgnoreRules {
     rules: Vec<IgnoreRule>,
     exact_file: HashMap<String, Vec<usize>>,
     wildcard_file: Vec<usize>,
+    unanchored_file_negations: Vec<usize>,
     path_or_dir: Vec<usize>,
     has_directory_rules: bool,
 }
@@ -811,6 +812,9 @@ impl IgnoreRules {
             self.has_directory_rules = true;
         }
         if !rule.directory_only && !rule.anchored && !rule.has_slash {
+            if rule.negated {
+                self.unanchored_file_negations.push(index);
+            }
             if rule.has_wildcard {
                 self.wildcard_file.push(index);
             } else {
@@ -1365,6 +1369,18 @@ fn is_ignored_path(path: &Path, is_dir: bool, rules: &IgnoreRules) -> bool {
     }
 
     let mut relative_cache = Vec::<(PathBuf, String)>::new();
+    for &index in &rules.unanchored_file_negations {
+        let rule = &rules.rules[index];
+        let Some(relative) = cached_relative_to_slash(path, &rule.base, &mut relative_cache) else {
+            continue;
+        };
+        if relative
+            .split('/')
+            .any(|component| pattern_matches(rule, component))
+        {
+            matched = Some(matched.map_or(index, |current| current.max(index)));
+        }
+    }
     for &index in &rules.path_or_dir {
         let rule = &rules.rules[index];
         let Some(relative) = cached_relative_to_slash(path, &rule.base, &mut relative_cache) else {
@@ -1412,7 +1428,19 @@ fn ignore_rule_matches_relative(rule: &IgnoreRule, relative: &str, is_dir: bool)
     }
 
     if rule.anchored || rule.has_slash {
-        return pattern_matches(rule, relative);
+        if pattern_matches(rule, relative) {
+            return true;
+        }
+        if rule.negated {
+            let mut end = relative.len();
+            while let Some(next_end) = relative[..end].rfind('/') {
+                end = next_end;
+                if pattern_matches(rule, &relative[..end]) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
     false
 }
@@ -1503,13 +1531,42 @@ fn wildcard_match_from(
     } else {
         match pattern[p_index] {
             b'*' => {
-                wildcard_match_from(pattern, text, p_index + 1, t_index, memo)
-                    || (t_index < text.len()
-                        && text[t_index] != b'/'
-                        && wildcard_match_from(pattern, text, p_index, t_index + 1, memo))
+                if pattern.get(p_index + 1) == Some(&b'*') {
+                    let after_double_star = p_index + 2;
+                    if pattern.get(after_double_star) == Some(&b'/') {
+                        let zero_directories = wildcard_match_from(
+                            pattern,
+                            text,
+                            after_double_star + 1,
+                            t_index,
+                            memo,
+                        );
+                        zero_directories
+                            || text[t_index..].iter().enumerate().any(|(offset, byte)| {
+                                *byte == b'/'
+                                    && wildcard_match_from(
+                                        pattern,
+                                        text,
+                                        p_index,
+                                        t_index + offset + 1,
+                                        memo,
+                                    )
+                            })
+                    } else {
+                        wildcard_match_from(pattern, text, after_double_star, t_index, memo)
+                            || (t_index < text.len()
+                                && wildcard_match_from(pattern, text, p_index, t_index + 1, memo))
+                    }
+                } else {
+                    wildcard_match_from(pattern, text, p_index + 1, t_index, memo)
+                        || (t_index < text.len()
+                            && text[t_index] != b'/'
+                            && wildcard_match_from(pattern, text, p_index, t_index + 1, memo))
+                }
             }
             b'?' => {
                 t_index < text.len()
+                    && text[t_index] != b'/'
                     && wildcard_match_from(pattern, text, p_index + 1, t_index + 1, memo)
             }
             b'[' => {
@@ -1517,6 +1574,7 @@ fn wildcard_match_from(
                     match_character_class(pattern, p_index, text.get(t_index).copied())
                 {
                     class_matched
+                        && text.get(t_index) != Some(&b'/')
                         && wildcard_match_from(pattern, text, next_index, t_index + 1, memo)
                 } else {
                     t_index < text.len()
@@ -1672,11 +1730,12 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
         if let Some((lang, rules, disable_complexity)) =
             detect_without_contents(path, &extensions, counted_as, config)
         {
+            let count_bytes = strip_utf8_bom(&bytes);
             if let Some(mut stat) = count::count_bytes_fast(
                 stat_path(path, config),
                 lang,
                 rules,
-                &bytes,
+                count_bytes,
                 config.no_complexity || disable_complexity,
             ) {
                 stat.bytes = byte_len;
@@ -1689,12 +1748,13 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
         Ok(contents) => contents,
         Err(err) => String::from_utf8_lossy(&err.into_bytes()).into_owned(),
     };
-    if config.no_large && exceeds_large_line_limit(&contents, config.large_line_count) {
+    let contents = contents.strip_prefix('\u{feff}').unwrap_or(&contents);
+    if config.no_large && exceeds_large_line_limit(contents, config.large_line_count) {
         return Ok(None);
     }
 
-    let generated = config.detect_generated && is_generated(&contents, config);
-    let minified = config.detect_minified && is_minified(&contents, config);
+    let generated = config.detect_generated && is_generated(contents, config);
+    let minified = config.detect_minified && is_minified(contents, config);
     if (generated && config.ignore_generated) || (minified && config.ignore_minified) {
         return Ok(None);
     }
@@ -1711,16 +1771,16 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
                 extensions
                     .iter()
                     .filter(|ext| config.include_ext.contains(*ext))
-                    .find_map(|ext| language::detect_from_normalized_extension(ext, &contents))
+                    .find_map(|ext| language::detect_from_normalized_extension(ext, contents))
                     .map(|lang| (lang.name.to_string(), Some(lang), false))
             })?
         })
         .or_else(|| {
-            language::detect(path, &contents).map(|lang| (lang.name.to_string(), Some(lang), false))
+            language::detect(path, contents).map(|lang| (lang.name.to_string(), Some(lang), false))
         })
         .map(|(language_name, rules, disable_complexity)| {
             if let Some((remapped_name, remapped_rules)) =
-                remap_language_generic(&contents, &config.remap_all)
+                remap_language_generic(contents, &config.remap_all)
             {
                 (remapped_name, remapped_rules, true)
             } else {
@@ -1729,7 +1789,7 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
         })
         .or_else(|| {
             (!included_by_extension).then(|| {
-                remap_language(&contents, &config.remap_unknown)
+                remap_language(contents, &config.remap_unknown)
                     .map(|(language_name, rules)| (language_name, rules, false))
             })?
         });
@@ -1740,13 +1800,13 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
             stat_path(path, config),
             lang,
             rules,
-            &contents,
+            contents,
             config.no_complexity || disable_complexity,
             config.uloc,
             config.character,
         );
         if config.trace {
-            trace_counted_lines(path, &contents);
+            trace_counted_lines(path, contents);
             trace_log(format!(
                 "nanoseconds process: {}: {}",
                 path.display(),
@@ -1758,6 +1818,10 @@ fn process_file(path: &Path, config: &RunConfig) -> Result<Option<FileStats>, St
         stat.minified = minified;
         stat
     }))
+}
+
+fn strip_utf8_bom(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes)
 }
 
 fn can_process_without_utf8_contents(config: &RunConfig) -> bool {

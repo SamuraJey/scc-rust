@@ -62,3 +62,23 @@ fn invalid_utf8_files_are_skipped_unless_binary_flag_is_set() {
         "--binary should count invalid UTF-8 bytes like original scc: {stdout}"
     );
 }
+
+#[test]
+fn nul_on_blank_line_is_skipped_as_binary() {
+    let dir = std::env::temp_dir().join(format!("scc-rust-nul-csv-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let csv = dir.join("test.csv");
+    fs::write(&csv, b"header\n\n\0").unwrap();
+
+    let skipped = Command::new(bin())
+        .args(["--by-file", "-f", "csv", dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(skipped.status.success());
+    let stdout = String::from_utf8_lossy(&skipped.stdout);
+    assert!(
+        !stdout.contains("test.csv"),
+        "NUL bytes should trigger binary suppression even when Go misses NUL from blank state: {stdout}"
+    );
+}

@@ -3,11 +3,26 @@ use std::collections::HashSet;
 use crate::language::{Language, Quote};
 use crate::model::FileStats;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct BlockState {
     start: &'static str,
-    end: &'static str,
+    end: BlockEnd,
     depth: usize,
+}
+
+#[derive(Debug, Clone)]
+enum BlockEnd {
+    Static(&'static str),
+    Dynamic(String),
+}
+
+impl BlockEnd {
+    fn as_str(&self) -> &str {
+        match self {
+            Self::Static(end) => end,
+            Self::Dynamic(end) => end.as_str(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1065,21 +1080,21 @@ fn scan_line(
     let mut code_segment_start = None::<usize>;
     let mut i = 0usize;
     while i < line.len() {
-        if let Some(block) = state.block {
+        if let Some(block) = state.block.clone() {
             scan.comment = true;
             if language.nested_multiline && line[i..].starts_with(block.start) {
                 state.block = Some(BlockState {
                     depth: block.depth + 1,
-                    ..block
+                    ..block.clone()
                 });
                 i += block.start.len();
-            } else if line[i..].starts_with(block.end) {
+            } else if line[i..].starts_with(block.end.as_str()) {
                 let next_depth = block.depth.saturating_sub(1);
                 state.block = (next_depth > 0).then_some(BlockState {
                     depth: next_depth,
-                    ..block
+                    ..block.clone()
                 });
-                i += block.end.len();
+                i += block.end.as_str().len();
                 if state.block.is_none() {
                     code_segment_start = Some(i);
                 }
@@ -1131,7 +1146,26 @@ fn scan_line(
             i += start.len();
             state.block = Some(BlockState {
                 start,
-                end,
+                end: BlockEnd::Static(end),
+                depth: 1,
+            });
+            continue;
+        }
+
+        if let Some((start_len, end)) = cmake_bracket_comment(rest, language) {
+            add_complexity_segment(
+                line,
+                &mut scan,
+                language,
+                compute_complexity,
+                code_segment_start.take(),
+                i,
+            );
+            scan.comment = true;
+            i += start_len;
+            state.block = Some(BlockState {
+                start: "#[",
+                end: BlockEnd::Dynamic(end),
                 depth: 1,
             });
             continue;
@@ -1244,6 +1278,28 @@ fn starts_with_pair<'a>(
         .iter()
         .filter(|(start, _)| !start.is_empty())
         .find(|(start, _)| text.starts_with(*start))
+}
+
+fn cmake_bracket_comment(text: &str, language: &Language) -> Option<(usize, String)> {
+    if language.name != "CMake" || !text.starts_with("#[") {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let mut index = 2;
+    while index < bytes.len() && bytes[index] == b'=' {
+        index += 1;
+    }
+    if index >= bytes.len() || bytes[index] != b'[' {
+        return None;
+    }
+    let equals = index - 2;
+    let mut end = String::with_capacity(equals + 2);
+    end.push(']');
+    for _ in 0..equals {
+        end.push('=');
+    }
+    end.push(']');
+    Some((index + 1, end))
 }
 
 fn starts_with_quote(text: &str, quotes: &'static [Quote]) -> Option<Quote> {
@@ -1361,7 +1417,9 @@ fn c_family_complexity_matches_with_boundary(
                 || starts_with_bytes(bytes, offset, b"while(")
         }
         b'c' if prefix_boundary && include_case => starts_with_bytes(bytes, offset, b"case "),
-        b'e' if prefix_boundary => starts_with_bytes(bytes, offset, b"else "),
+        b'e' if prefix_boundary => {
+            starts_with_bytes(bytes, offset, b"else ") || starts_with_bytes(bytes, offset, b"else{")
+        }
         b'f' if prefix_boundary => {
             starts_with_bytes(bytes, offset, b"for ") || starts_with_bytes(bytes, offset, b"for(")
         }
@@ -1674,6 +1732,116 @@ mod tests {
     }
 
     #[test]
+    fn python_docstring_closer_with_comment_suffix_stays_comment() {
+        let lang = language::language_by_name("Python").unwrap();
+        let stats = count_text(
+            "doc.py".to_string(),
+            "Python".to_string(),
+            Some(lang),
+            "\"\"\"generated header\n\n\"\"\"#\"\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 3);
+        assert_eq!(stats.code, 0);
+        assert_eq!(stats.comments, 3);
+        assert_eq!(stats.blanks, 0);
+    }
+
+    #[test]
+    fn python_empty_docstring_closes_immediately() {
+        let lang = language::language_by_name("Python").unwrap();
+        let stats = count_text(
+            "doc.py".to_string(),
+            "Python".to_string(),
+            Some(lang),
+            "def f():\n    \"\"\"\"\"\"\n\n    # comment\n    print(1)\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 5);
+        assert_eq!(stats.code, 2);
+        assert_eq!(stats.comments, 2);
+        assert_eq!(stats.blanks, 1);
+    }
+
+    #[test]
+    fn go_empty_raw_string_closes_immediately() {
+        let lang = language::language_by_name("Go").unwrap();
+        let stats = count_text(
+            "x.go".to_string(),
+            "Go".to_string(),
+            Some(lang),
+            "package main\nfunc f() {\n\tx := ``, 1\n\t// counted as code by original\n\n\tif true {}\n}\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 7);
+        assert_eq!(stats.code, 5);
+        assert_eq!(stats.comments, 1);
+        assert_eq!(stats.blanks, 1);
+        assert_eq!(stats.complexity, 1);
+    }
+
+    #[test]
+    fn cmake_equal_delimited_bracket_comment_is_comment() {
+        let lang = language::language_by_name("CMake").unwrap();
+        let stats = count_text(
+            "FindThing.cmake".to_string(),
+            "CMake".to_string(),
+            Some(lang),
+            "#[==[.rst:\nFindThing\n#]==]\nfind_library(THING thing)\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 4);
+        assert_eq!(stats.code, 1);
+        assert_eq!(stats.comments, 3);
+        assert_eq!(stats.blanks, 0);
+    }
+
+    #[test]
+    fn fortran_bang_equals_line_is_comment() {
+        let lang = language::language_by_name("Fortran Modern").unwrap();
+        let stats = count_text(
+            "x.F90".to_string(),
+            "Fortran Modern".to_string(),
+            Some(lang),
+            "!=======================================================================\nprogram x\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 2);
+        assert_eq!(stats.code, 1);
+        assert_eq!(stats.comments, 1);
+        assert_eq!(stats.blanks, 0);
+        assert_eq!(stats.complexity, 0);
+    }
+
+    #[test]
+    fn csharp_interpolated_verbatim_quoted_quotes_do_not_leak_string_state() {
+        let lang = language::language_by_name("C#").unwrap();
+        let stats = count_text(
+            "x.cs".to_string(),
+            "C#".to_string(),
+            Some(lang),
+            "var s = $@\"\"\"{path}\"\"\";\n\n// after\n",
+            false,
+            false,
+            false,
+        );
+        assert_eq!(stats.lines, 3);
+        assert_eq!(stats.code, 1);
+        assert_eq!(stats.comments, 1);
+        assert_eq!(stats.blanks, 1);
+    }
+
+    #[test]
     fn c_escaped_quote_character_does_not_span_following_blank_lines() {
         let lang = language::language_by_name("C").unwrap();
         let stats = count_text(
@@ -1960,7 +2128,7 @@ mod tests {
     }
 
     #[test]
-    fn c_else_without_space_before_brace_is_not_complexity() {
+    fn c_else_before_brace_counts_as_complexity_like_original() {
         let lang = language::language_by_name("C").unwrap();
         let stats = count_text(
             "x.c".to_string(),
@@ -1973,7 +2141,7 @@ mod tests {
         );
         assert_eq!(stats.lines, 2);
         assert_eq!(stats.code, 2);
-        assert_eq!(stats.complexity, 1);
+        assert_eq!(stats.complexity, 2);
     }
 
     #[test]
