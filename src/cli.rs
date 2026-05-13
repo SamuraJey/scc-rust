@@ -2,7 +2,7 @@ use std::fs;
 
 use crate::engine;
 
-const VERSION: &str = "3.7.0";
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 const FLAGS: &[(&str, &str, &str)] = &[
     (
         "--character",
@@ -283,7 +283,7 @@ pub fn run(mut argv: Vec<String>) -> i32 {
     let args = &argv[1..];
 
     if args.iter().any(|arg| arg == "--version") {
-        println!("scc version {}", VERSION);
+        println!("scc-rust version {}", VERSION);
         return 0;
     }
 
@@ -428,9 +428,8 @@ fn expand_at_file(argv: Vec<String>) -> Vec<String> {
 }
 
 fn print_help() {
-    println!("Sloc, Cloc and Code. Count lines of code in a directory with complexity estimation.");
-    println!("Version {}", VERSION);
-    println!("Ben Boyter <ben@boyter.org> + Contributors\n");
+    println!("Succinct Code Counter (Rust). Count lines of code in a directory with complexity estimation.");
+    println!("Version {}\n", VERSION);
     println!("Usage:\n  scc [flags] [files or directories]\n");
     println!("Flags:");
     for (long, short, help) in FLAGS {

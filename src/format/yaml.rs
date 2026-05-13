@@ -9,7 +9,8 @@ pub(super) fn render_yaml(files: &[FileStats], elapsed_seconds: f64) -> String {
     let files_per_second = grand.files as f64 / elapsed_seconds;
     let lines_per_second = grand.lines as f64 / elapsed_seconds;
     let mut s = format!(
-        "# https://github.com/boyter/scc/\nheader:\n  url: https://github.com/boyter/scc/\n  version: 3.7.0\n  elapsed_seconds: {}\n  n_files: {}\n  n_lines: {}\n  files_per_second: {}\n  lines_per_second: {}\n",
+        "# scc-rust\nheader:\n  url: scc-rust\n  version: {}\n  elapsed_seconds: {}\n  n_files: {}\n  n_lines: {}\n  files_per_second: {}\n  lines_per_second: {}\n",
+        env!("CARGO_PKG_VERSION"),
         yaml_float(elapsed_seconds),
         grand.files,
         grand.lines,

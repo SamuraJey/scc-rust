@@ -20,9 +20,11 @@ pub(super) fn render_sql(
     let estimates = cocomo_estimates(grand.code, options);
     let mut s = String::new();
     if include_schema {
-        s.push_str(
-            "create table metadata (   -- github.com/boyter/scc v 3.7.0\n             timestamp text,\n             Project   text,\n             elapsed_s real,\n             estimated_cost real,\n             estimated_schedule_months real,\n             estimated_people real);\ncreate table t        (\n             Project       text   ,\n             Language      text   ,\n             File          text   ,\n             File_dirname  text   ,\n             File_basename text   ,\n             nByte         integer,\n             nBlank        integer,\n             nComment      integer,\n             nCode         integer,\n             nComplexity   integer,\n             nUloc         integer    \n);\n",
-        );
+        s.push_str(concat!(
+            "create table metadata (   -- scc-rust v ",
+            env!("CARGO_PKG_VERSION"),
+            "\n             timestamp text,\n             Project   text,\n             elapsed_s real,\n             estimated_cost real,\n             estimated_schedule_months real,\n             estimated_people real);\ncreate table t        (\n             Project       text   ,\n             Language      text   ,\n             File          text   ,\n             File_dirname  text   ,\n             File_basename text   ,\n             nByte         integer,\n             nBlank        integer,\n             nComment      integer,\n             nCode         integer,\n             nComplexity   integer,\n             nUloc         integer    \n);\n"
+        ));
     } else {
         s.push('\n');
     }
