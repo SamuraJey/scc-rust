@@ -7,6 +7,8 @@ fn exposes_help_version_locomo_and_rejects_unported_mcp_flag() {
     assert!(help.status.success());
     let stdout = String::from_utf8_lossy(&help.stdout);
     assert!(stdout.contains("--format"));
+    assert!(stdout.contains("Succinct Code Counter (Rust)"));
+    assert!(!stdout.contains("+ Contributors"));
     assert!(stdout.contains("--locomo"));
     assert!(stdout.contains("--cost-comparison"));
     assert!(!stdout.contains("--mcp"));
