@@ -122,6 +122,21 @@ GitHub Actions runs the same Rust quality gate on pushes and pull requests:
 formatting, tests, clippy with warnings denied, and a release build. The workflow
 is defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
+## Releases
+
+Pushing a `v*` tag builds release binaries on Linux, macOS, and Windows, packages
+them with the README and license, writes `SHA256SUMS`, and publishes the assets to
+the matching GitHub Release. The workflow is defined in
+[`.github/workflows/release.yml`](.github/workflows/release.yml).
+
+```sh
+git tag v0.0.1
+git push origin v0.0.1
+```
+
+The release workflow can also be run manually with an existing tag; leaving the
+manual tag input empty builds archives without publishing a release.
+
 ## License
 
 MIT
