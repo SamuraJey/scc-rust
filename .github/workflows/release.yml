@@ -1,0 +1,185 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to publish, for example v0.0.1. Leave empty to build artifacts only.'
+        required: false
+        type: string
+      prerelease:
+        description: 'Mark a manually-created GitHub Release as a prerelease.'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  BIN_NAME: scc
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            bin_suffix: ''
+          - os: macos-latest
+            bin_suffix: ''
+          - os: windows-latest
+            bin_suffix: '.exe'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Install stable Rust
+        run: rustup toolchain install stable --profile minimal
+
+      - name: Cache Cargo data
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-release-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-release-cargo-
+            ${{ runner.os }}-cargo-
+
+      - name: Show toolchain
+        run: |
+          rustc --version
+          cargo --version
+
+      - name: Build release binary
+        run: cargo build --release --locked
+
+      - name: Smoke test binary
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          "./target/release/${BIN_NAME}${{ matrix.bin_suffix }}" --version
+          "./target/release/${BIN_NAME}${{ matrix.bin_suffix }}" --languages >/tmp/scc-languages.txt
+
+      - name: Smoke test binary (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "target/release/${env:BIN_NAME}${{ matrix.bin_suffix }}" --version
+          & "target/release/${env:BIN_NAME}${{ matrix.bin_suffix }}" --languages | Out-File -FilePath "$env:RUNNER_TEMP/scc-languages.txt"
+
+      - name: Package archive
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          os="$(printf '%s' "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')"
+          arch="$(printf '%s' "$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]')"
+          case "$arch" in
+            x64) arch="x86_64" ;;
+            arm64) arch="aarch64" ;;
+          esac
+          asset="${BIN_NAME}-${os}-${arch}"
+          stage="dist/${asset}"
+          mkdir -p "$stage"
+          cp "target/release/${BIN_NAME}${{ matrix.bin_suffix }}" "$stage/${BIN_NAME}${{ matrix.bin_suffix }}"
+          cp README.md LICENSE "$stage/"
+          tar -C dist -czf "dist/${asset}.tar.gz" "$asset"
+          (cd dist && shasum -a 256 "${asset}.tar.gz" | tee "${asset}.tar.gz.sha256")
+
+      - name: Package archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $os = $env:RUNNER_OS.ToLowerInvariant()
+          $arch = $env:RUNNER_ARCH.ToLowerInvariant()
+          if ($arch -eq 'x64') { $arch = 'x86_64' }
+          if ($arch -eq 'arm64') { $arch = 'aarch64' }
+          $asset = "${env:BIN_NAME}-${os}-${arch}"
+          $stage = "dist/$asset"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "target/release/${env:BIN_NAME}${{ matrix.bin_suffix }}" "$stage/"
+          Copy-Item README.md, LICENSE "$stage/"
+          Compress-Archive -Path "$stage/*" -DestinationPath "dist/$asset.zip" -Force
+          $hash = (Get-FileHash "dist/$asset.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $asset.zip" | Set-Content -NoNewline "dist/$asset.zip.sha256"
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.os }}
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event.inputs.tag != ''
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: release-*
+          merge-multiple: true
+
+      - name: Verify checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          find dist -maxdepth 1 -type f -print | sort
+          (cd dist && sha256sum --check ./*.sha256)
+          cat dist/*.sha256 | sort >dist/SHA256SUMS
+
+      - name: Publish release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISPATCH_TAG: ${{ github.event.inputs.tag }}
+          DISPATCH_PRERELEASE: ${{ github.event.inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -n "$DISPATCH_TAG" ]]; then
+            tag="$DISPATCH_TAG"
+          else
+            tag="$GITHUB_REF_NAME"
+          fi
+
+          mapfile -t assets < <(find dist -maxdepth 1 -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name 'SHA256SUMS' \) | sort)
+          if [[ ${#assets[@]} -eq 0 ]]; then
+            echo "No release assets found" >&2
+            exit 1
+          fi
+
+          repo="$GITHUB_REPOSITORY"
+
+          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            gh release upload "$tag" "${assets[@]}" --clobber --repo "$repo"
+          else
+            create_args=("$tag" "${assets[@]}" --title "$tag" --verify-tag --generate-notes --repo "$repo")
+            if [[ "$DISPATCH_PRERELEASE" == "true" ]]; then
+              create_args+=(--prerelease)
+            fi
+            gh release create "${create_args[@]}"
+          fi
