@@ -172,10 +172,12 @@ jobs:
             exit 1
           fi
 
-          if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" "${assets[@]}" --clobber
+          repo="$GITHUB_REPOSITORY"
+
+          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            gh release upload "$tag" "${assets[@]}" --clobber --repo "$repo"
           else
-            create_args=("$tag" "${assets[@]}" --title "$tag" --verify-tag --generate-notes)
+            create_args=("$tag" "${assets[@]}" --title "$tag" --verify-tag --generate-notes --repo "$repo")
             if [[ "$DISPATCH_PRERELEASE" == "true" ]]; then
               create_args+=(--prerelease)
             fi
