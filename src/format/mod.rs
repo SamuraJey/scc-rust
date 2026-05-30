@@ -12,6 +12,8 @@ mod yaml;
 
 use crate::model::FileStats;
 
+pub(crate) use estimates::{cocomo_estimates, locomo_estimate};
+
 pub const FORMATS: &[&str] = &[
     "tabular",
     "wide",

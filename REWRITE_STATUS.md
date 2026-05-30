@@ -1,28 +1,29 @@
 # Rust Rewrite Status
 
-Updated: 2026-05-11T09:55Z
-Worker: worker-3
+Updated: 2026-05-30
 
 ## Current state
 
-- `scc-rust/` contains a standalone Rust crate that builds the `scc` binary.
-- The compatibility shell accepts the visible main CLI flags/shorthands from `main.go`, implements `@flags.txt` expansion, help/version smoke behavior, known unknown-flag suggestions, completion command routing, output files, and the documented `--mcp` stage-one residual.
-- The native engine is still a skeleton: deterministic recursive walk, minimal language detection, simple line/comment/code/complexity counters, and formatter dispatch for all PRD-required format names.
-- Benchmark and parity harnesses exist under `scc-rust/scripts/`.
+- `scc-rust/` is a standalone Rust crate that builds the `scc` binary.
+- The CLI accepts the visible main flags/shorthands from the Go `main.go`, including `@flags.txt`, help/version, completion routing, output files, LOCOMO/COCOMO options, and `--mcp`.
+- `--mcp` now starts a stdio JSON-RPC MCP server with the Go-compatible `analyze` tool shape: `initialize`, `ping`, `tools/list`, `tools/call`, text-content analysis results, tool-result errors, COCOMO, optional LOCOMO, per-file output, include/exclude extension filters, duplicate suppression, min/generated exclusion, sorting, and limits.
+- The native engine implements deterministic recursive walk, language detection, line/comment/code/complexity counting, filtering, duplicate/ULOC/dryness/min-gen behavior, COCOMO/LOCOMO estimates, and formatter dispatch for the supported format names.
+- Benchmark and parity harnesses exist under `scripts/`.
 
 ## Verification evidence
 
-- PASS: `cargo fmt --manifest-path scc-rust/Cargo.toml --check`
-- PASS: `cargo clippy --manifest-path scc-rust/Cargo.toml --all-targets -- -D warnings`
-- PASS: `cargo test --manifest-path scc-rust/Cargo.toml` (5 Rust tests)
-- PASS: `cargo build --manifest-path scc-rust/Cargo.toml --release`
-- PASS: `scc-rust/scripts/parity.sh smoke` returned matching Go/Rust statuses for help, version, missing path, and unknown flag smoke cases.
-- FAIL: `go test ./...` fails in the pre-existing Go `processor` package at `TestCalculateCocomo` in this environment; root and `cmd/badges` packages pass. No Go files were changed in this worker slice.
+- PASS: `cargo fmt --check`
+- PASS: `cargo test`
+- PASS: `cargo clippy --all-targets -- -D warnings`
+- PASS: `cargo build --release`
+- PASS: `go build -ldflags="-s -w" -o ./scc` in `../scc`
+- PASS: focused Go oracle tests with `env GOCACHE=/tmp/scc-go-cache LC_ALL=C go test . ./cmd/badges ./processor ./scripts`
+- PASS: `../scc/scc --languages` vs `./target/release/scc --languages` diff is empty
+- PASS: MCP parity smoke against `../scc/scc --mcp` for `initialize`, `tools/list`, `tools/call analyze`, missing path tool error, COCOMO, LOCOMO, per-file results, and tool schema (server version intentionally remains the Rust package version)
 
-## Residual gaps
+## Known residuals / cautions
 
-- Completion output is placeholder text, not byte-for-byte Cobra completion scripts.
-- Full `languages.json` metadata is not loaded/generated yet.
-- Ignore files, symlink policy, binary/large-file filtering, remap/count-as, generated/minified detection, duplicate filtering, ULOC/dryness, COCOMO, LOCOMO, and formatter byte parity remain incomplete.
-- `--format-multi` is parser-accepted but not implemented.
-- Full Go oracle stdout/stderr/file golden capture remains pending for most ledger rows.
+- Full `go test ./...` in `../scc` is polluted by stale nested `scc-rust/target/tmp/...` Go fixtures; use focused Go package tests or clean the sibling worktree before treating `./...` as authoritative.
+- Completion output is still handwritten and not byte-for-byte Cobra completion output.
+- Large-repository count/parser/ignore parity should continue to be checked against the Go oracle before claiming broad semantic equivalence beyond the covered tests.
+- Some migrated `.omx/` planning artifacts describe earlier stage-one MCP exclusion decisions and are historical, not current implementation state.

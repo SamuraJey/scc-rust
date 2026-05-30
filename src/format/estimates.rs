@@ -9,11 +9,11 @@ pub(super) struct CocomoModel {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(super) struct CocomoEstimate {
-    pub(super) effort: f64,
-    pub(super) cost: f64,
-    pub(super) schedule: f64,
-    pub(super) people: f64,
+pub(crate) struct CocomoEstimate {
+    pub(crate) effort: f64,
+    pub(crate) cost: f64,
+    pub(crate) schedule: f64,
+    pub(crate) people: f64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -25,15 +25,15 @@ pub(super) struct LocomoPreset {
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct LocomoEstimate {
-    pub(super) input_tokens: f64,
-    pub(super) output_tokens: f64,
-    pub(super) cost: f64,
-    pub(super) generation_seconds: f64,
-    pub(super) review_hours: f64,
-    pub(super) average_complexity_multiplier: f64,
-    pub(super) iteration_factor: f64,
-    pub(super) preset: String,
+pub(crate) struct LocomoEstimate {
+    pub(crate) input_tokens: f64,
+    pub(crate) output_tokens: f64,
+    pub(crate) cost: f64,
+    pub(crate) generation_seconds: f64,
+    pub(crate) review_hours: f64,
+    pub(crate) average_complexity_multiplier: f64,
+    pub(crate) iteration_factor: f64,
+    pub(crate) preset: String,
 }
 
 pub(super) fn cocomo_model(project_type: &str) -> CocomoModel {
@@ -81,7 +81,7 @@ fn custom_cocomo_model(project_type: &str) -> Option<CocomoModel> {
     })
 }
 
-pub(super) fn cocomo_estimates(code: usize, options: &RenderOptions) -> CocomoEstimate {
+pub(crate) fn cocomo_estimates(code: usize, options: &RenderOptions) -> CocomoEstimate {
     let model = cocomo_model(&options.cocomo_project_type);
     cocomo_estimates_with_model(code, options, &model)
 }
@@ -137,7 +137,7 @@ fn locomo_preset(name: &str) -> LocomoPreset {
     }
 }
 
-pub(super) fn locomo_estimate(
+pub(crate) fn locomo_estimate(
     code: usize,
     complexity: usize,
     options: &RenderOptions,

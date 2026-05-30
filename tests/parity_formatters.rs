@@ -221,7 +221,7 @@ fn formatter_structures_follow_original_shapes() {
 
     let yaml = run_format(fixture, "cloc-yaml", &[]);
     assert!(yaml.starts_with("# scc-rust"));
-    assert!(yaml.contains("version: 0.0.1"));
+    assert!(yaml.contains("version: 0.0.2"));
     assert!(yaml.contains("SUM:\n  code:"));
 
     let csv_stream = run_format(fixture, "csv-stream", &[]);

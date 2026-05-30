@@ -16,7 +16,7 @@ This repository is the standalone Rust implementation of `scc`. Preserve the ori
 - Preserve history. Do not squash future migrations or history surgery unless the user explicitly asks for it.
 - The semantic oracle is the sibling source repository `../scc`, especially the repo-built Go binary `../scc/scc` after `go build -ldflags="-s -w" -o ./scc` from `../scc`.
 - The installed shell `scc` may lag the repository language database and is not canonical for parity decisions.
-- MCP server mode is intentionally out of scope. The user explicitly said not to do MCP work. Do not implement MCP and do not use MCP/context7-style tooling unless the user explicitly reverses that instruction.
+- MCP server mode was originally out of scope, but the user explicitly reversed that scope on 2026-05-30. Maintain the implemented Go-compatible stdio MCP `analyze` server; do not expand MCP beyond Go behavior and do not use MCP/context7-style tooling unless explicitly requested.
 - Never push to a remote unless the user explicitly approves that exact remote update in the current conversation.
 
 ## Development rules
@@ -51,7 +51,7 @@ diff -u /tmp/scc-go.languages /tmp/scc-rust.languages
 Useful parity anchors from the migration:
 
 - `--languages` matched repo-Go exactly at 364 entries.
-- The only intentionally missing local-Go flag was `--mcp`.
+- `--mcp` is now implemented as a stdio MCP server with the Go-compatible `analyze` tool shape; its `serverInfo.version` reports the Rust crate version.
 - Formatter parity was made exact where stable; dynamic formats canonicalize time/order fields when needed.
 - LOCOMO and COCOMO formatter behavior was ported and verified against the repo-Go oracle.
 - Recent Linux benchmarks showed Rust release faster than repo-Go/shell `scc` on JSON and include-ext workloads.

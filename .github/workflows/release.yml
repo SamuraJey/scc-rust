@@ -33,8 +33,6 @@ jobs:
         include:
           - os: ubuntu-latest
             bin_suffix: ''
-          - os: macos-latest
-            bin_suffix: ''
           - os: windows-latest
             bin_suffix: '.exe'
 

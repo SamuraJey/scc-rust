@@ -3,3 +3,4 @@
 /benchmarks/results/*.json
 /benchmarks/results/*.txt
 /benchmarks/results/hyperfine*
+/benchmark_repos

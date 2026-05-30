@@ -23,18 +23,43 @@ counting, formatting, and performance work live in this repository.
 
 ## Install
 
-Build from source with Cargo:
+Install Rust with [`rustup`](https://rustup.rs/), then build from source with
+Cargo:
 
 ```sh
 cargo build --release
 ./target/release/scc --version
 ```
 
-Optionally copy the binary somewhere on your `PATH`:
+Linux:
 
 ```sh
+cargo build --release --locked
 install -Dm755 target/release/scc ~/.local/bin/scc
+scc --version
 ```
+
+macOS:
+
+```sh
+cargo build --release --locked
+mkdir -p ~/.local/bin
+install -m 755 target/release/scc ~/.local/bin/scc
+scc --version
+```
+
+Windows PowerShell:
+
+```powershell
+cargo build --release --locked
+New-Item -ItemType Directory -Force "$env:USERPROFILE\bin" | Out-Null
+Copy-Item target\release\scc.exe "$env:USERPROFILE\bin\scc.exe" -Force
+& "$env:USERPROFILE\bin\scc.exe" --version
+```
+
+Add the chosen install directory to your `PATH` if it is not already there.
+macOS builds are intentionally local-only: the release workflow does not build
+or publish macOS artifacts.
 
 ## Usage
 
@@ -124,14 +149,15 @@ is defined in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
 ## Releases
 
-Pushing a `v*` tag builds release binaries on Linux, macOS, and Windows, packages
-them with the README and license, writes `SHA256SUMS`, and publishes the assets to
-the matching GitHub Release. The workflow is defined in
+Pushing a `v*` tag builds release binaries on Linux and Windows, packages them
+with the README and license, writes `SHA256SUMS`, and publishes the assets to the
+matching GitHub Release. macOS users should build locally from source using the
+instructions above. The workflow is defined in
 [`.github/workflows/release.yml`](.github/workflows/release.yml).
 
 ```sh
-git tag v0.0.1
-git push origin v0.0.1
+git tag v0.0.2
+git push origin v0.0.2
 ```
 
 The release workflow can also be run manually with an existing tag; leaving the

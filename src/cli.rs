@@ -186,6 +186,11 @@ const FLAGS: &[(&str, &str, &str)] = &[
         "",
         "override estimated LLM iteration cycles (default: calculated from complexity)",
     ),
+    (
+        "--mcp",
+        "",
+        "start as an MCP (Model Context Protocol) server over stdio",
+    ),
 ];
 
 const VALUE_FLAGS: &[&str] = &[
@@ -248,6 +253,7 @@ const BOOL_FLAGS: &[&str] = &[
     "--locomo",
     "--min",
     "--min-gen",
+    "--mcp",
     "--no-cocomo",
     "--no-complexity",
     "--no-duplicates",
